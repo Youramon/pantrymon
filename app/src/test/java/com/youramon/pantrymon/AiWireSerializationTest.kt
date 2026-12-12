@@ -6,6 +6,9 @@ import com.youramon.pantrymon.ai.AiToolDefinition
 import com.youramon.pantrymon.ai.AnthropicClient
 import com.youramon.pantrymon.ai.GeminiClient
 import com.youramon.pantrymon.ai.OpenAiCompatibleClient
+import com.youramon.pantrymon.model.AiProvider
+import com.youramon.pantrymon.model.AiSettings
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -166,5 +169,29 @@ class AiWireSerializationTest {
         assertEquals("toolu_123", parsed.toolCalls[0].id)
         assertEquals("get_pantry_inventory", parsed.toolCalls[0].name)
         assertEquals("fridge", parsed.toolCalls[0].arguments["location"]?.jsonPrimitive?.contentOrNull)
+    }
+
+    @Test
+    fun `AiSettings preserves per-provider custom models and decodes legacy JSON`() {
+        val legacyJson = """{"provider":"OPENROUTER","model":"anthropic/claude-3.7-sonnet"}"""
+        val decoded = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+            .decodeFromString<AiSettings>(legacyJson)
+
+        assertEquals(AiProvider.OPENROUTER, decoded.provider)
+        assertEquals("anthropic/claude-3.7-sonnet", decoded.effectiveModel())
+        assertEquals("anthropic/claude-3.7-sonnet", decoded.modelFor(AiProvider.OPENROUTER))
+        assertEquals(AiProvider.GEMINI.defaultModel, decoded.modelFor(AiProvider.GEMINI))
+
+        val multi = decoded.copy(
+            provider = AiProvider.GEMINI,
+            model = "gemini-2.5-pro",
+            customModels = mapOf(
+                AiProvider.OPENROUTER.wireName to "anthropic/claude-3.7-sonnet",
+                AiProvider.GEMINI.wireName to "gemini-2.5-pro"
+            )
+        )
+        assertEquals("anthropic/claude-3.7-sonnet", multi.modelFor(AiProvider.OPENROUTER))
+        assertEquals("gemini-2.5-pro", multi.modelFor(AiProvider.GEMINI))
+        assertEquals(AiProvider.OPENAI.defaultModel, multi.modelFor(AiProvider.OPENAI))
     }
 }

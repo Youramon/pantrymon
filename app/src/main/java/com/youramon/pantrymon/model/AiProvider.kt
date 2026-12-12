@@ -61,10 +61,17 @@ enum class ThemeMode {
 data class AiSettings(
     val provider: AiProvider = AiProvider.GEMINI,
     val model: String = AiProvider.GEMINI.defaultModel,
+    val customModels: Map<String, String> = emptyMap(),
     val customBaseUrls: Map<String, String> = emptyMap(),
     val requestTimeoutSeconds: Int = 60
 ) {
-    fun effectiveModel(): String = model.trim().ifEmpty { provider.defaultModel }
+    fun effectiveModel(): String = model.trim().ifEmpty {
+        customModels[provider.wireName]?.trim().orEmpty().ifEmpty { provider.defaultModel }
+    }
+
+    fun modelFor(target: AiProvider): String =
+        customModels[target.wireName]?.trim()?.takeIf { it.isNotEmpty() }
+            ?: if (target == provider) effectiveModel() else target.defaultModel
 
     fun effectiveBaseUrl(): String =
         customBaseUrls[provider.wireName]?.trim()?.takeIf { it.isNotEmpty() }

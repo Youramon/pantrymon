@@ -69,8 +69,8 @@ fun CookingPreferencesScreen(
     var customStyle by remember { mutableStateOf("") }
     var dislikeInput by remember { mutableStateOf("") }
 
-    LaunchedEffect(ui.cookingPreferences) {
-        if (!initialized) {
+    LaunchedEffect(ui.loaded, ui.cookingPreferences) {
+        if (ui.loaded && !initialized) {
             draft = ui.cookingPreferences
             initialized = true
         }
@@ -302,9 +302,11 @@ fun CookingPreferencesScreen(
 
             item {
                 Button(
+                    enabled = ui.loaded,
                     onClick = {
-                        vm.saveCookingPreferences(draft)
-                        onBack()
+                        vm.saveCookingPreferences(draft) {
+                            onBack()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {

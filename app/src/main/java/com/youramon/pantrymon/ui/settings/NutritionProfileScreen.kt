@@ -80,8 +80,8 @@ fun NutritionProfileScreen(
     var fiberText by remember { mutableStateOf("30") }
     var allergenInput by remember { mutableStateOf("") }
 
-    LaunchedEffect(ui.nutritionProfile) {
-        if (!initialized) {
+    LaunchedEffect(ui.loaded, ui.nutritionProfile) {
+        if (ui.loaded && !initialized) {
             val p = ui.nutritionProfile
             draft = p
             ageText = p.age.toString()
@@ -430,9 +430,11 @@ fun NutritionProfileScreen(
 
             item {
                 Button(
+                    enabled = ui.loaded,
                     onClick = {
-                        vm.saveNutritionProfile(draft)
-                        onBack()
+                        vm.saveNutritionProfile(draft) {
+                            onBack()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {

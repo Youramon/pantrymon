@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,12 +62,17 @@ fun AiSettingsScreen(
     var apiKeyText by remember { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
 
-    LaunchedEffect(ui.aiSettings) {
-        if (!initialized) {
+    val draftModels = remember { mutableStateMapOf<String, String>() }
+    val draftBaseUrls = remember { mutableStateMapOf<String, String>() }
+    val draftKeys = remember { mutableStateMapOf<String, String>() }
+
+    LaunchedEffect(ui.loaded, ui.aiSettings) {
+        if (ui.loaded && !initialized) {
             val s = ui.aiSettings
             selectedProvider = s.provider
-            modelText = s.model
+            modelText = s.modelFor(s.provider)
             baseUrlText = s.customBaseUrls[s.provider.wireName].orEmpty()
             apiKeyText = vm.currentApiKey(s.provider)
             initialized = true
@@ -106,10 +112,19 @@ fun AiSettingsScreen(
                                 FilterChip(
                                     selected = selectedProvider == provider,
                                     onClick = {
-                                        selectedProvider = provider
-                                        modelText = provider.defaultModel
-                                        baseUrlText = ui.aiSettings.customBaseUrls[provider.wireName].orEmpty()
-                                        apiKeyText = vm.currentApiKey(provider)
+                                        if (provider != selectedProvider) {
+                                            draftModels[selectedProvider.wireName] = modelText
+                                            draftBaseUrls[selectedProvider.wireName] = baseUrlText
+                                            draftKeys[selectedProvider.wireName] = apiKeyText
+
+                                            selectedProvider = provider
+                                            modelText = draftModels[provider.wireName]
+                                                ?: ui.aiSettings.modelFor(provider)
+                                            baseUrlText = draftBaseUrls[provider.wireName]
+                                                ?: ui.aiSettings.customBaseUrls[provider.wireName].orEmpty()
+                                            apiKeyText = draftKeys[provider.wireName]
+                                                ?: vm.currentApiKey(provider)
+                                        }
                                     },
                                     label = { Text(provider.displayName) }
                                 )
@@ -164,6 +179,8 @@ fun AiSettingsScreen(
                                 onClick = {
                                     modelText = selectedProvider.defaultModel
                                     baseUrlText = ""
+                                    draftModels[selectedProvider.wireName] = selectedProvider.defaultModel
+                                    draftBaseUrls[selectedProvider.wireName] = ""
                                 }
                             ) {
                                 Text(stringResource(R.string.ai_reset_defaults))
@@ -175,7 +192,9 @@ fun AiSettingsScreen(
 
             item {
                 Button(
+                    enabled = ui.loaded && !saving,
                     onClick = {
+                        saving = true
                         val baseMap = ui.aiSettings.customBaseUrls.toMutableMap()
                         val cleanUrl = baseUrlText.trim()
                         if (selectedProvider.supportsCustomBaseUrl && cleanUrl.isNotEmpty()) {
@@ -183,15 +202,20 @@ fun AiSettingsScreen(
                         } else {
                             baseMap.remove(selectedProvider.wireName)
                         }
+                        val cleanModel = modelText.trim().ifEmpty { selectedProvider.defaultModel }
+                        val modelMap = ui.aiSettings.customModels.toMutableMap()
+                        modelMap[selectedProvider.wireName] = cleanModel
                         val nextSettings = AiSettings(
                             provider = selectedProvider,
-                            model = modelText.trim().ifEmpty { selectedProvider.defaultModel },
+                            model = cleanModel,
+                            customModels = modelMap,
                             customBaseUrls = baseMap,
                             requestTimeoutSeconds = ui.aiSettings.requestTimeoutSeconds
                         )
                         vm.saveApiKey(selectedProvider, apiKeyText)
-                        vm.saveAiSettings(nextSettings)
-                        onBack()
+                        vm.saveAiSettings(nextSettings) {
+                            onBack()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {

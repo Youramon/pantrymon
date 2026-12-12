@@ -124,7 +124,7 @@ class SettingsStore(context: Context) {
             } ?: AiSettings()
             val updated = current.copy(
                 provider = provider,
-                model = provider.defaultModel
+                model = current.modelFor(provider)
             )
             prefs[Keys.AI_SETTINGS] = json.encodeToString(updated)
         }

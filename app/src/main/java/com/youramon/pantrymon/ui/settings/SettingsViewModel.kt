@@ -27,7 +27,8 @@ data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val healthState: HealthConnectUiState = HealthConnectUiState(),
     val computedTargets: DailyNutritionTargets = NutritionProfile().computeTargets(),
-    val hasApiKeyForSelected: Boolean = false
+    val hasApiKeyForSelected: Boolean = false,
+    val loaded: Boolean = false
 )
 
 class SettingsViewModel(private val container: AppContainer) : ViewModel() {
@@ -56,7 +57,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 healthWeightKg = hc.bodyMetrics.weightKg,
                 healthBodyFatFraction = hc.bodyMetrics.bodyFatFraction
             ),
-            hasApiKeyForSelected = container.apiKeyStore.hasApiKey(ai.provider)
+            hasApiKeyForSelected = container.apiKeyStore.hasApiKey(ai.provider),
+            loaded = true
         )
     }.stateIn(
         scope = viewModelScope,
@@ -70,15 +72,17 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun saveNutritionProfile(profile: NutritionProfile) {
+    fun saveNutritionProfile(profile: NutritionProfile, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
             container.settingsStore.saveNutritionProfile(profile)
+            onSaved()
         }
     }
 
-    fun saveCookingPreferences(preferences: CookingPreferences) {
+    fun saveCookingPreferences(preferences: CookingPreferences, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
             container.settingsStore.saveCookingPreferences(preferences)
+            onSaved()
         }
     }
 
@@ -89,10 +93,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun saveAiSettings(settings: AiSettings) {
+    fun saveAiSettings(settings: AiSettings, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
             container.settingsStore.saveAiSettings(settings)
             keyVersion.value++
+            onSaved()
         }
     }
 
