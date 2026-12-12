@@ -8,9 +8,15 @@ import com.youramon.pantryramon.model.ChefMealProposal
 import com.youramon.pantryramon.model.ChefPantryProposal
 import com.youramon.pantryramon.model.ChefPreferenceProposal
 import com.youramon.pantryramon.model.ChefShoppingProposal
+import com.youramon.pantryramon.model.MealPlanSlot
+import com.youramon.pantryramon.model.MealSlotMode
+import com.youramon.pantryramon.model.MealSlotType
 import com.youramon.pantryramon.model.PantryCategory
 import com.youramon.pantryramon.model.PantryItem
 import com.youramon.pantryramon.model.PantryLocation
+import com.youramon.pantryramon.model.PlannedIngredient
+import com.youramon.pantryramon.model.PlannedMeal
+import com.youramon.pantryramon.model.SavedRecipe
 import com.youramon.pantryramon.model.ShoppingItem
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -201,3 +207,118 @@ data class ChefMessageEntity(
         )
     }
 }
+
+@Entity(
+    tableName = "meal_plan_slots",
+    indices = [Index("dateIso")]
+)
+data class MealPlanSlotEntity(
+    @PrimaryKey val id: String,
+    val dateIso: String,
+    val slotType: String,
+    val mode: String,
+    val servings: Double,
+    val userPrompt: String?,
+    val leftoverSourceSlotId: String?,
+    val mealJson: String?,
+    val cooked: Boolean,
+    val deductedFromPantry: Boolean,
+    val sentToFudAi: Boolean,
+    val updatedAtEpochMs: Long
+) {
+    fun toModel(): MealPlanSlot = MealPlanSlot(
+        id = id,
+        dateIso = dateIso,
+        slotType = MealSlotType.fromWire(slotType),
+        mode = MealSlotMode.fromWire(mode),
+        servings = servings,
+        userPrompt = userPrompt,
+        leftoverSourceSlotId = leftoverSourceSlotId,
+        meal = mealJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { DbJson.decodeFromString<PlannedMeal>(raw) }.getOrNull()
+        },
+        cooked = cooked,
+        deductedFromPantry = deductedFromPantry,
+        sentToFudAi = sentToFudAi,
+        updatedAtEpochMs = updatedAtEpochMs
+    )
+
+    companion object {
+        fun fromModel(slot: MealPlanSlot): MealPlanSlotEntity = MealPlanSlotEntity(
+            id = slot.id,
+            dateIso = slot.dateIso,
+            slotType = slot.slotType.wireValue,
+            mode = slot.mode.wireValue,
+            servings = slot.servings,
+            userPrompt = slot.userPrompt,
+            leftoverSourceSlotId = slot.leftoverSourceSlotId,
+            mealJson = slot.meal?.let { DbJson.encodeToString(it) },
+            cooked = slot.cooked,
+            deductedFromPantry = slot.deductedFromPantry,
+            sentToFudAi = slot.sentToFudAi,
+            updatedAtEpochMs = slot.updatedAtEpochMs
+        )
+    }
+}
+
+@Entity(
+    tableName = "saved_recipes",
+    indices = [
+        Index("title"),
+        Index("createdAtEpochMs")
+    ]
+)
+data class SavedRecipeEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val summary: String,
+    val preferredSlotType: String,
+    val prepTimeMinutes: Int?,
+    val calories: Int,
+    val protein: Double,
+    val carbs: Double,
+    val fat: Double,
+    val fiber: Double?,
+    val ingredientsJson: String,
+    val instructionsJson: String,
+    val createdAtEpochMs: Long
+) {
+    fun toModel(): SavedRecipe = SavedRecipe(
+        id = UUID.fromString(id),
+        title = title,
+        summary = summary,
+        preferredSlotType = MealSlotType.fromWire(preferredSlotType),
+        prepTimeMinutes = prepTimeMinutes,
+        calories = calories,
+        protein = protein,
+        carbs = carbs,
+        fat = fat,
+        fiber = fiber,
+        ingredients = if (ingredientsJson.isBlank()) emptyList() else runCatching {
+            DbJson.decodeFromString<List<PlannedIngredient>>(ingredientsJson)
+        }.getOrDefault(emptyList()),
+        instructions = if (instructionsJson.isBlank()) emptyList() else runCatching {
+            DbJson.decodeFromString<List<String>>(instructionsJson)
+        }.getOrDefault(emptyList()),
+        createdAtEpochMs = createdAtEpochMs
+    )
+
+    companion object {
+        fun fromModel(recipe: SavedRecipe): SavedRecipeEntity = SavedRecipeEntity(
+            id = recipe.id.toString(),
+            title = recipe.title,
+            summary = recipe.summary,
+            preferredSlotType = recipe.preferredSlotType.wireValue,
+            prepTimeMinutes = recipe.prepTimeMinutes,
+            calories = recipe.calories,
+            protein = recipe.protein,
+            carbs = recipe.carbs,
+            fat = recipe.fat,
+            fiber = recipe.fiber,
+            ingredientsJson = DbJson.encodeToString(recipe.ingredients),
+            instructionsJson = DbJson.encodeToString(recipe.instructions),
+            createdAtEpochMs = recipe.createdAtEpochMs
+        )
+    }
+}
+

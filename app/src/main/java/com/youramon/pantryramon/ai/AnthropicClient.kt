@@ -19,7 +19,7 @@ import java.util.UUID
 
 object AnthropicClient {
     private const val API_VERSION = "2023-06-01"
-    private const val DEFAULT_MAX_TOKENS = 4096
+    private const val DEFAULT_MAX_TOKENS = 8192
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val json = Json { ignoreUnknownKeys = true }
 

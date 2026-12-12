@@ -15,6 +15,7 @@ import com.youramon.pantryramon.model.ChefPreferenceProposal
 import com.youramon.pantryramon.model.CookingPreferences
 import com.youramon.pantryramon.model.NutritionProfile
 import com.youramon.pantryramon.model.ThemeMode
+import com.youramon.pantryramon.model.WeeklyPlanTemplate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -67,9 +68,19 @@ class SettingsStore(context: Context) {
         }
         .distinctUntilChanged()
 
+    val weeklyPlanTemplate: Flow<WeeklyPlanTemplate> = ds.data
+        .map { prefs ->
+            prefs[Keys.WEEKLY_PLAN_TEMPLATE]?.let { raw ->
+                runCatching { json.decodeFromString<WeeklyPlanTemplate>(raw) }.getOrNull()
+            } ?: WeeklyPlanTemplate()
+        }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+
     suspend fun currentNutritionProfile(): NutritionProfile = nutritionProfile.first()
     suspend fun currentCookingPreferences(): CookingPreferences = cookingPreferences.first()
     suspend fun currentAiSettings(): AiSettings = aiSettings.first()
+    suspend fun currentWeeklyPlanTemplate(): WeeklyPlanTemplate = weeklyPlanTemplate.first()
 
     suspend fun saveNutritionProfile(profile: NutritionProfile) {
         ds.edit { it[Keys.NUTRITION_PROFILE] = json.encodeToString(profile) }
@@ -77,6 +88,10 @@ class SettingsStore(context: Context) {
 
     suspend fun saveCookingPreferences(preferences: CookingPreferences) {
         ds.edit { it[Keys.COOKING_PREFERENCES] = json.encodeToString(preferences.sanitized()) }
+    }
+
+    suspend fun saveWeeklyPlanTemplate(template: WeeklyPlanTemplate) {
+        ds.edit { it[Keys.WEEKLY_PLAN_TEMPLATE] = json.encodeToString(template) }
     }
 
     suspend fun applyCookingPreferenceProposal(proposal: ChefPreferenceProposal): CookingPreferences {
@@ -124,6 +139,7 @@ class SettingsStore(context: Context) {
         val COOKING_PREFERENCES = stringPreferencesKey("cooking_preferences_v1")
         val AI_SETTINGS = stringPreferencesKey("ai_settings_v1")
         val THEME_MODE = stringPreferencesKey("theme_mode_v1")
+        val WEEKLY_PLAN_TEMPLATE = stringPreferencesKey("weekly_plan_template_v1")
     }
 
     private object DataStoreHolder {

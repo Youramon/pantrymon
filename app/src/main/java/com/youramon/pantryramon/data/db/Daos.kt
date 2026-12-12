@@ -64,3 +64,58 @@ interface ChefMessageDao {
     @Query("DELETE FROM chef_messages")
     suspend fun clearAll()
 }
+
+@Dao
+interface MealPlanDao {
+    @Query("SELECT * FROM meal_plan_slots WHERE dateIso >= :startDateIso AND dateIso <= :endDateIso ORDER BY dateIso ASC")
+    fun observeRange(startDateIso: String, endDateIso: String): Flow<List<MealPlanSlotEntity>>
+
+    @Query("SELECT * FROM meal_plan_slots WHERE dateIso >= :startDateIso AND dateIso <= :endDateIso ORDER BY dateIso ASC")
+    suspend fun getRange(startDateIso: String, endDateIso: String): List<MealPlanSlotEntity>
+
+    @Query("SELECT * FROM meal_plan_slots")
+    suspend fun getAll(): List<MealPlanSlotEntity>
+
+    @Query("SELECT * FROM meal_plan_slots WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): MealPlanSlotEntity?
+
+    @Upsert
+    suspend fun upsert(entity: MealPlanSlotEntity)
+
+    @Upsert
+    suspend fun upsertAll(entities: List<MealPlanSlotEntity>)
+
+    @Query("DELETE FROM meal_plan_slots WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM meal_plan_slots WHERE dateIso >= :startDateIso AND dateIso <= :endDateIso")
+    suspend fun deleteRange(startDateIso: String, endDateIso: String)
+
+    @Query("DELETE FROM meal_plan_slots")
+    suspend fun clearAll()
+}
+
+@Dao
+interface SavedRecipeDao {
+    @Query("SELECT * FROM saved_recipes ORDER BY createdAtEpochMs DESC")
+    fun observeAll(): Flow<List<SavedRecipeEntity>>
+
+    @Query("SELECT * FROM saved_recipes ORDER BY createdAtEpochMs DESC")
+    suspend fun getAll(): List<SavedRecipeEntity>
+
+    @Query("SELECT * FROM saved_recipes WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): SavedRecipeEntity?
+
+    @Upsert
+    suspend fun upsert(entity: SavedRecipeEntity)
+
+    @Upsert
+    suspend fun upsertAll(entities: List<SavedRecipeEntity>)
+
+    @Query("DELETE FROM saved_recipes WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM saved_recipes")
+    suspend fun clearAll()
+}
+

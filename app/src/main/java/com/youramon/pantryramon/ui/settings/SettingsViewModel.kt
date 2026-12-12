@@ -115,7 +115,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             pantryItems = container.pantryRepository.snapshot(),
             shoppingItems = container.shoppingRepository.snapshot(),
             nutritionProfile = container.settingsStore.currentNutritionProfile(),
-            cookingPreferences = container.settingsStore.currentCookingPreferences()
+            cookingPreferences = container.settingsStore.currentCookingPreferences(),
+            mealPlanSlots = container.mealPlanRepository.snapshot(),
+            savedRecipes = container.savedRecipeRepository.snapshot(),
+            weeklyPlanTemplate = container.settingsStore.currentWeeklyPlanTemplate()
         )
         return BackupCodec.encode(backup)
     }
@@ -127,6 +130,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             container.shoppingRepository.restoreAll(backup.shoppingItems)
             container.settingsStore.saveNutritionProfile(backup.nutritionProfile)
             container.settingsStore.saveCookingPreferences(backup.cookingPreferences)
+            if (backup.version >= 2 || backup.mealPlanSlots.isNotEmpty()) {
+                container.mealPlanRepository.restoreAll(backup.mealPlanSlots)
+            }
+            if (backup.version >= 2 || backup.savedRecipes.isNotEmpty()) {
+                container.savedRecipeRepository.restoreAll(backup.savedRecipes)
+            }
+            if (backup.version >= 2) {
+                container.settingsStore.saveWeeklyPlanTemplate(backup.weeklyPlanTemplate)
+            }
         }
         return parsed
     }

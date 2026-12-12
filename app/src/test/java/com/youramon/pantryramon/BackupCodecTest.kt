@@ -60,4 +60,22 @@ class BackupCodecTest {
         val result = BackupCodec.decode("""{"format":"other-app","version":1}""")
         assertTrue(result.isFailure)
     }
+
+    @Test
+    fun decodesV1BackupSafelyWithV2Defaults() {
+        val v1Json = """
+            {
+              "format": "pantryramon-backup",
+              "version": 1,
+              "exportedAtEpochMs": 1700000000000,
+              "pantryItems": [],
+              "shoppingItems": []
+            }
+        """.trimIndent()
+        val decoded = BackupCodec.decode(v1Json).getOrThrow()
+        assertEquals(1, decoded.version)
+        assertTrue(decoded.mealPlanSlots.isEmpty())
+        assertTrue(decoded.savedRecipes.isEmpty())
+        assertEquals(3, decoded.weeklyPlanTemplate.slotsFor(1).size)
+    }
 }
