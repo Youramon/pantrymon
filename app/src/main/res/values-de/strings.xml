@@ -151,6 +151,10 @@
     <string name="chef_shopping_remove_title">Von Einkaufsliste entfernen</string>
     <string name="chef_shopping_confirm_add">Einkaufsliste aktualisieren</string>
     <string name="chef_prefs_update_title">Koch-Vorlieben aktualisieren</string>
+    <string name="chef_pantry_added_snackbar">%1$d Artikel zum Vorrat hinzugefügt</string>
+    <string name="chef_pantry_removed_snackbar">%1$d Vorrats-Artikel aktualisiert</string>
+    <string name="chef_pantry_removed_partial_snackbar">%1$d von %2$d Artikeln aktualisiert (Rest ggf. prüfen)</string>
+    <string name="chef_pantry_removed_none_snackbar">Keine passenden Vorrats-Artikel aktualisiert (Name/Einheit prüfen)</string>
 
     <string name="settings_title">Einstellungen</string>
     <string name="settings_hc_title">Health Connect (Fud AI Sync)</string>

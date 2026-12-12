@@ -388,10 +388,7 @@ fun ShoppingUpdateCard(
             }
             ProposalConfirmFooter(
                 status = proposal.status,
-                confirmLabel = stringResource(
-                    if (proposal.action == ChefShoppingProposal.Action.ADD) R.string.chef_shopping_confirm_add
-                    else R.string.chef_pantry_confirm_remove
-                ),
+                confirmLabel = stringResource(R.string.chef_shopping_confirm_add),
                 appliedLabel = stringResource(R.string.chef_proposal_applied),
                 onConfirm = onConfirm,
                 onDismiss = onDismiss

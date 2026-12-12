@@ -518,7 +518,7 @@ class ChefTools(
                 ),
                 AiToolDefinition(
                     name = "propose_pantry_update",
-                    description = "Propose adding or removing items in the user's pantry inventory (user confirms on card).",
+                    description = "Propose adding or removing items in the user's pantry inventory (user confirms on card). For action='remove', inspect get_pantry_inventory first, match existing item names and units cleanly, and omit quantity to delete an item completely.",
                     parametersSchema = itemListSchema(includeRecipeTitle = false)
                 ),
                 AiToolDefinition(

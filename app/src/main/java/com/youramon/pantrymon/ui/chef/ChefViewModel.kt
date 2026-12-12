@@ -206,10 +206,29 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
     fun confirmPantryProposal(messageId: UUID, proposal: ChefPantryProposal) {
         viewModelScope.launch {
             when (proposal.action) {
-                ChefPantryProposal.Action.ADD ->
+                ChefPantryProposal.Action.ADD -> {
                     container.pantryRepository.addItems(proposal.items.map { it.toPantryDraft() })
-                ChefPantryProposal.Action.REMOVE ->
-                    container.pantryRepository.removeItems(proposal.items)
+                    snackbarState.value = container.appContext.getString(
+                        R.string.chef_pantry_added_snackbar,
+                        proposal.items.size
+                    )
+                }
+                ChefPantryProposal.Action.REMOVE -> {
+                    val affected = container.pantryRepository.removeItems(proposal.items)
+                    val requested = proposal.items.size
+                    snackbarState.value = when {
+                        affected <= 0 -> container.appContext.getString(R.string.chef_pantry_removed_none_snackbar)
+                        affected < requested -> container.appContext.getString(
+                            R.string.chef_pantry_removed_partial_snackbar,
+                            affected,
+                            requested
+                        )
+                        else -> container.appContext.getString(
+                            R.string.chef_pantry_removed_snackbar,
+                            affected
+                        )
+                    }
+                }
             }
             container.chefRepository.updatePantryProposalStatus(
                 messageId = messageId,

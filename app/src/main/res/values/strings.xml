@@ -151,6 +151,10 @@
     <string name="chef_shopping_remove_title">Remove from Shopping List</string>
     <string name="chef_shopping_confirm_add">Update Shopping List</string>
     <string name="chef_prefs_update_title">Update Cooking Preferences</string>
+    <string name="chef_pantry_added_snackbar">Added %1$d items to pantry</string>
+    <string name="chef_pantry_removed_snackbar">Updated %1$d pantry items</string>
+    <string name="chef_pantry_removed_partial_snackbar">Updated %1$d of %2$d items (check remaining names/units)</string>
+    <string name="chef_pantry_removed_none_snackbar">No matching pantry items updated (check names/units)</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_hc_title">Health Connect (Fud AI Sync)</string>
