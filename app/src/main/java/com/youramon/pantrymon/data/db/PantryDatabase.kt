@@ -1,0 +1,92 @@
+package com.youramon.pantrymon.data.db
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+@Database(
+    entities = [
+        PantryItemEntity::class,
+        ShoppingItemEntity::class,
+        ChefMessageEntity::class,
+        MealPlanSlotEntity::class,
+        SavedRecipeEntity::class
+    ],
+    version = 2,
+    exportSchema = true
+)
+abstract class PantryDatabase : RoomDatabase() {
+    abstract fun pantryDao(): PantryDao
+    abstract fun shoppingDao(): ShoppingDao
+    abstract fun chefMessageDao(): ChefMessageDao
+    abstract fun mealPlanDao(): MealPlanDao
+    abstract fun savedRecipeDao(): SavedRecipeDao
+
+    companion object {
+        private const val DB_NAME = "pantrymon.db"
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `meal_plan_slots` (
+                        `id` TEXT NOT NULL,
+                        `dateIso` TEXT NOT NULL,
+                        `slotType` TEXT NOT NULL,
+                        `mode` TEXT NOT NULL,
+                        `servings` REAL NOT NULL,
+                        `userPrompt` TEXT,
+                        `leftoverSourceSlotId` TEXT,
+                        `mealJson` TEXT,
+                        `cooked` INTEGER NOT NULL,
+                        `deductedFromPantry` INTEGER NOT NULL,
+                        `sentToFudAi` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_meal_plan_slots_dateIso` ON `meal_plan_slots` (`dateIso`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_recipes` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `summary` TEXT NOT NULL,
+                        `preferredSlotType` TEXT NOT NULL,
+                        `prepTimeMinutes` INTEGER,
+                        `calories` INTEGER NOT NULL,
+                        `protein` REAL NOT NULL,
+                        `carbs` REAL NOT NULL,
+                        `fat` REAL NOT NULL,
+                        `fiber` REAL,
+                        `ingredientsJson` TEXT NOT NULL,
+                        `instructionsJson` TEXT NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_saved_recipes_title` ON `saved_recipes` (`title`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_saved_recipes_createdAtEpochMs` ON `saved_recipes` (`createdAtEpochMs`)"
+                )
+            }
+        }
+
+        fun create(context: Context): PantryDatabase = Room.databaseBuilder(
+            context.applicationContext,
+            PantryDatabase::class.java,
+            DB_NAME
+        )
+            .addMigrations(MIGRATION_1_2)
+            .build()
+    }
+}

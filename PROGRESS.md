@@ -1,4 +1,4 @@
-# PantryRamon Build Progress
+# Pantrymon Build Progress
 
 ## Milestones
 - [x] **Milestone 1:** Repo setup, Gradle/CI workflows, AndroidManifest, Domain Models, Room DB, Repositories, BackupCodec, FudAiHandoff & Milestone 1 Unit Tests

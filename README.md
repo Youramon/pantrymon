@@ -1,4 +1,4 @@
-# PantryRamon
+# Pantrymon
 
 Local-first Android companion app for **Pantry Inventory**, **Shopping List**, and **AI Chef** meal recommendations — designed to pair with [Fud AI](https://github.com/Youramon/foodramon-ai).
 

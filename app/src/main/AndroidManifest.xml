@@ -38,13 +38,13 @@
     </queries>
 
     <application
-        android:name=".PantryRamonApp"
+        android:name=".PantrymonApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="${launcherAppName}"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.PantryRamon">
+        android:theme="@style/Theme.Pantrymon">
 
         <activity
             android:name=".MainActivity"
@@ -52,7 +52,7 @@
             android:label="${launcherAppName}"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.PantryRamon">
+            android:theme="@style/Theme.Pantrymon">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -65,7 +65,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:noHistory="true"
-            android:theme="@style/Theme.PantryRamon">
+            android:theme="@style/Theme.Pantrymon">
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>

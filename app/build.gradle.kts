@@ -9,11 +9,11 @@ plugins {
 }
 
 android {
-    namespace = "com.youramon.pantryramon"
+    namespace = "com.youramon.pantrymon"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.youramon.pantryramon"
+        applicationId = "com.youramon.pantrymon"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -35,7 +35,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            manifestPlaceholders["launcherAppName"] = "PantryRamon Debug"
+            manifestPlaceholders["launcherAppName"] = "Pantrymon Debug"
         }
     }
 

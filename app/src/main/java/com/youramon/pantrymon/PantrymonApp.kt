@@ -1,0 +1,111 @@
+package com.youramon.pantrymon
+
+import android.app.Application
+import com.youramon.pantrymon.ai.AiRouter
+import com.youramon.pantrymon.ai.ChefService
+import com.youramon.pantrymon.ai.MealPlanAiService
+import com.youramon.pantrymon.ai.PantryAiParser
+import com.youramon.pantrymon.data.ApiKeyStore
+import com.youramon.pantrymon.data.ChefRepository
+import com.youramon.pantrymon.data.MealPlanRepository
+import com.youramon.pantrymon.data.PantryRepository
+import com.youramon.pantrymon.data.RoomChefDataSource
+import com.youramon.pantrymon.data.RoomMealPlanDataSource
+import com.youramon.pantrymon.data.RoomPantryDataSource
+import com.youramon.pantrymon.data.RoomSavedRecipeDataSource
+import com.youramon.pantrymon.data.RoomShoppingDataSource
+import com.youramon.pantrymon.data.SavedRecipeRepository
+import com.youramon.pantrymon.data.SettingsStore
+import com.youramon.pantrymon.data.ShoppingRepository
+import com.youramon.pantrymon.data.db.PantryDatabase
+import com.youramon.pantrymon.integration.HealthConnectManager
+import com.youramon.pantrymon.model.PantryItemDraft
+import com.youramon.pantrymon.model.ShoppingItemDraft
+
+class AppContainer(app: Application) {
+    val appContext = app.applicationContext
+    val database: PantryDatabase by lazy { PantryDatabase.create(app) }
+    val settingsStore: SettingsStore by lazy { SettingsStore(app) }
+    val apiKeyStore: ApiKeyStore by lazy { ApiKeyStore(app) }
+    val healthConnectManager: HealthConnectManager by lazy { HealthConnectManager(app) }
+
+    val pantryRepository: PantryRepository by lazy {
+        PantryRepository(RoomPantryDataSource(database))
+    }
+    val shoppingRepository: ShoppingRepository by lazy {
+        ShoppingRepository(RoomShoppingDataSource(database))
+    }
+    val chefRepository: ChefRepository by lazy {
+        ChefRepository(RoomChefDataSource(database))
+    }
+    val mealPlanRepository: MealPlanRepository by lazy {
+        MealPlanRepository(RoomMealPlanDataSource(database))
+    }
+    val savedRecipeRepository: SavedRecipeRepository by lazy {
+        SavedRecipeRepository(RoomSavedRecipeDataSource(database))
+    }
+
+    val aiRouter: AiRouter by lazy {
+        AiRouter(settingsStore = settingsStore, apiKeyStore = apiKeyStore)
+    }
+
+    val chefService: ChefService by lazy {
+        ChefService(
+            aiRouter = aiRouter,
+            pantryRepository = pantryRepository,
+            shoppingRepository = shoppingRepository,
+            chefRepository = chefRepository,
+            settingsStore = settingsStore,
+            healthConnectManager = healthConnectManager
+        )
+    }
+
+    val mealPlanAiService: MealPlanAiService by lazy {
+        MealPlanAiService(
+            aiRouter = aiRouter,
+            mealPlanRepository = mealPlanRepository,
+            savedRecipeRepository = savedRecipeRepository,
+            pantryRepository = pantryRepository,
+            settingsStore = settingsStore,
+            healthConnectManager = healthConnectManager
+        )
+    }
+
+    suspend fun parsePantryText(text: String): List<PantryItemDraft> {
+        val raw = aiRouter.completeText(
+            systemPrompt = null,
+            userPrompt = PantryAiParser.pantryTextPrompt(text),
+            jsonOutput = true
+        )
+        return PantryAiParser.parsePantryItems(raw)
+    }
+
+    suspend fun parsePantryImages(images: List<ByteArray>, note: String? = null): List<PantryItemDraft> {
+        val raw = aiRouter.completeWithImages(
+            systemPrompt = null,
+            userPrompt = PantryAiParser.pantryImagePrompt(note),
+            images = images,
+            jsonOutput = true
+        )
+        return PantryAiParser.parsePantryItems(raw)
+    }
+
+    suspend fun parseShoppingText(text: String): List<ShoppingItemDraft> {
+        val raw = aiRouter.completeText(
+            systemPrompt = null,
+            userPrompt = PantryAiParser.shoppingTextPrompt(text),
+            jsonOutput = true
+        )
+        return PantryAiParser.parseShoppingItems(raw)
+    }
+}
+
+class PantrymonApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+}

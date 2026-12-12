@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PantryRamon</string>
+    <string name="app_name">Pantrymon</string>
     <string name="nav_pantry">Vorrat</string>
     <string name="nav_shopping">Einkauf</string>
     <string name="nav_planner">Planer</string>
@@ -8,7 +8,7 @@
     <string name="nav_settings">Einstellungen</string>
 
     <string name="health_rationale_title">Health Connect Zugriff</string>
-    <string name="health_rationale_body">PantryRamon liest deine heutigen Nährwert-Einträge sowie Gewicht und optional Körperfettanteil ausschließlich lokal aus Health Connect, um verbleibende Tagesziele zu berechnen und passende Gerichte vorzuschlagen. Deine Daten werden nur an den von dir konfigurierten KI-Anbieter gesendet.</string>
+    <string name="health_rationale_body">Pantrymon liest deine heutigen Nährwert-Einträge sowie Gewicht und optional Körperfettanteil ausschließlich lokal aus Health Connect, um verbleibende Tagesziele zu berechnen und passende Gerichte vorzuschlagen. Deine Daten werden nur an den von dir konfigurierten KI-Anbieter gesendet.</string>
 
     <string name="common_close">Schließen</string>
     <string name="common_cancel">Abbrechen</string>
