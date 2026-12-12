@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: write
@@ -66,4 +67,20 @@ jobs:
               --prerelease \
               --title "Pantrymon AI Debug Preview" \
               --notes "Latest Android Debug APK built from $SHA (installs alongside release as Pantrymon AI Debug)."
+          fi
+
+      - name: Publish tagged Release APK
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" pantrymon-ai-debug.apk -R "$REPO" --clobber
+          else
+            gh release create "$TAG" pantrymon-ai-debug.apk \
+              -R "$REPO" \
+              --title "Pantrymon AI $TAG" \
+              --generate-notes
           fi

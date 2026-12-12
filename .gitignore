@@ -10,6 +10,7 @@ captures/
 output.json
 *.jks
 *.keystore
+!app/debug.keystore
 keystore.properties
 .cxx/
 *.apk
