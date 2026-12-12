@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -32,6 +34,7 @@ import com.youramon.pantryramon.AppContainer
 import com.youramon.pantryramon.R
 import com.youramon.pantryramon.ui.chef.ChefScreen
 import com.youramon.pantryramon.ui.pantry.PantryScreen
+import com.youramon.pantryramon.ui.planner.PlannerScreen
 import com.youramon.pantryramon.ui.settings.AiSettingsScreen
 import com.youramon.pantryramon.ui.settings.CookingPreferencesScreen
 import com.youramon.pantryramon.ui.settings.NutritionProfileScreen
@@ -41,6 +44,7 @@ import com.youramon.pantryramon.ui.shopping.ShoppingScreen
 object Routes {
     const val PANTRY = "pantry"
     const val SHOPPING = "shopping"
+    const val PLANNER = "planner"
     const val CHEF = "chef"
     const val SETTINGS = "settings"
     const val SETTINGS_NUTRITION = "settings/nutrition"
@@ -55,6 +59,7 @@ private enum class TopTab(
 ) {
     PANTRY(Routes.PANTRY, R.string.nav_pantry, Icons.Filled.Kitchen),
     SHOPPING(Routes.SHOPPING, R.string.nav_shopping, Icons.Filled.ShoppingCart),
+    PLANNER(Routes.PLANNER, R.string.nav_planner, Icons.Filled.CalendarMonth),
     CHEF(Routes.CHEF, R.string.nav_chef, Icons.Filled.AutoAwesome),
     SETTINGS(Routes.SETTINGS, R.string.nav_settings, Icons.Filled.Settings)
 }
@@ -70,6 +75,17 @@ fun PantryRamonAppShell(container: AppContainer) {
         currentRoute == null -> Routes.PANTRY
         currentRoute.startsWith(Routes.SETTINGS) -> Routes.SETTINGS
         else -> currentRoute
+    }
+
+    val navigateToChefWithPrompt: (String) -> Unit = { prompt ->
+        pendingChefPrompt = prompt
+        navController.navigate(Routes.CHEF) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
     }
 
     Scaffold(
@@ -90,7 +106,14 @@ fun PantryRamonAppShell(container: AppContainer) {
                                 }
                             },
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(stringResource(tab.labelRes)) }
+                            label = {
+                                Text(
+                                    text = stringResource(tab.labelRes),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         )
                     }
                 }
@@ -109,20 +132,17 @@ fun PantryRamonAppShell(container: AppContainer) {
                 composable(Routes.PANTRY) {
                     PantryScreen(
                         container = container,
-                        onAskChef = { prompt ->
-                            pendingChefPrompt = prompt
-                            navController.navigate(Routes.CHEF) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
+                        onAskChef = navigateToChefWithPrompt
                     )
                 }
                 composable(Routes.SHOPPING) {
                     ShoppingScreen(container = container)
+                }
+                composable(Routes.PLANNER) {
+                    PlannerScreen(
+                        container = container,
+                        onAskChef = navigateToChefWithPrompt
+                    )
                 }
                 composable(Routes.CHEF) {
                     ChefScreen(

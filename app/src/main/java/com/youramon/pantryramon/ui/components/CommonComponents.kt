@@ -18,9 +18,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.youramon.pantryramon.R
+import com.youramon.pantryramon.model.MealSlotType
 import com.youramon.pantryramon.model.PantryCategory
 import com.youramon.pantryramon.model.PantryLocation
 import com.youramon.pantryramon.model.RecipeDetailLevel
+
+@get:StringRes
+val MealSlotType.labelRes: Int
+    get() = when (this) {
+        MealSlotType.BREAKFAST -> R.string.planner_slot_breakfast
+        MealSlotType.LUNCH -> R.string.planner_slot_lunch
+        MealSlotType.DINNER -> R.string.planner_slot_dinner
+        MealSlotType.SNACK -> R.string.planner_slot_snack
+    }
 
 @get:StringRes
 val PantryLocation.labelRes: Int
