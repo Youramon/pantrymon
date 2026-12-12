@@ -1,40 +1,64 @@
 package com.youramon.pantryramon.ui.chef
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.youramon.pantryramon.AppContainer
 import com.youramon.pantryramon.R
-import com.youramon.pantryramon.model.NutritionGapSummary
-import com.youramon.pantryramon.model.NutritionProfile
-import com.youramon.pantryramon.model.PantryFreshness
+import com.youramon.pantryramon.integration.rememberSpeechDictationLauncher
+import com.youramon.pantryramon.model.ChefMessage
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,113 +68,306 @@ fun ChefScreen(
     initialPrompt: String? = null,
     onConsumeInitialPrompt: () -> Unit = {}
 ) {
+    val vm: ChefViewModel = viewModel(factory = ChefViewModel.Factory(container))
+    val ui by vm.ui.collectAsState()
+    val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val listState = rememberLazyListState()
+    val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val profile by container.settingsStore.nutritionProfile.collectAsState(initial = NutritionProfile())
-    val hcState by container.healthConnectManager.state.collectAsState()
-    val pantryItems by container.pantryRepository.items.collectAsState(initial = emptyList())
+
+    var input by remember { mutableStateOf("") }
+
+    val speechPrompt = stringResource(R.string.chef_voice_prompt)
+    val speechUnavailableMsg = stringResource(R.string.speech_unavailable)
+    val speechLauncher = rememberSpeechDictationLauncher(
+        prompt = speechPrompt,
+        onTextRecognized = { text ->
+            input = text
+        },
+        onUnavailable = {
+            scope.launch { snackbarHost.showSnackbar(speechUnavailableMsg) }
+        }
+    )
 
     LaunchedEffect(Unit) {
-        container.healthConnectManager.refresh()
+        vm.refreshHealthConnect()
     }
 
-    val targets = profile.computeTargets(
-        healthWeightKg = hcState.bodyMetrics.weightKg,
-        healthBodyFatFraction = hcState.bodyMetrics.bodyFatFraction
-    )
-    val gap = NutritionGapSummary(targets = targets, consumed = hcState.todaySummary)
-    val expiringCount = pantryItems.count {
-        val f = it.freshness()
-        f == PantryFreshness.EXPIRED || f == PantryFreshness.EXPIRING_SOON
+    LaunchedEffect(initialPrompt) {
+        if (!initialPrompt.isNullOrBlank()) {
+            onConsumeInitialPrompt()
+            vm.sendMessage(initialPrompt)
+        }
     }
+
+    LaunchedEffect(ui.messages.size) {
+        if (ui.messages.isNotEmpty()) {
+            listState.animateScrollToItem(ui.messages.size - 1)
+        }
+    }
+
+    LaunchedEffect(ui.snackbarMessage) {
+        val msg = ui.snackbarMessage ?: return@LaunchedEffect
+        snackbarHost.showSnackbar(msg)
+        vm.consumeSnackbar()
+    }
+
+    val quickChips = listOf(
+        stringResource(R.string.chef_chip_cook_fridge) to stringResource(R.string.pantry_ask_chef_prompt),
+        stringResource(R.string.chef_chip_expiring) to stringResource(R.string.pantry_ask_chef_expiring_prompt),
+        stringResource(R.string.chef_chip_quick_protein) to stringResource(R.string.chef_prompt_quick_protein),
+        stringResource(R.string.chef_chip_plan_shop) to stringResource(R.string.chef_prompt_plan_shop)
+    )
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.chef_title), fontWeight = FontWeight.Bold) },
-                actions = {
-                    IconButton(onClick = { scope.launch { container.healthConnectManager.refresh() } }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.common_refresh))
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                title = {
+                    Column {
+                        Text(stringResource(R.string.chef_title), fontWeight = FontWeight.Bold)
                         Text(
-                            text = stringResource(R.string.chef_today_gaps_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.chef_today_gaps_macros,
-                                gap.remainingCalories,
-                                gap.remainingProtein,
-                                gap.remainingCarbs,
-                                gap.remainingFat
-                            ),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = stringResource(R.string.chef_pantry_summary, pantryItems.size, expiringCount),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-            }
-
-            if (!initialPrompt.isNullOrBlank()) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(initialPrompt, style = MaterialTheme.typography.bodyMedium)
-                            onConsumeInitialPrompt()
-                        }
-                    }
-                }
-            }
-
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = stringResource(R.string.chef_m2_placeholder_body),
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "${ui.aiSettings.provider.displayName} · ${ui.aiSettings.effectiveModel()}",
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                },
+                actions = {
+                    IconButton(onClick = vm::refreshHealthConnect) {
+                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.common_refresh))
+                    }
+                    if (ui.messages.isNotEmpty()) {
+                        IconButton(onClick = vm::clearConversation) {
+                            Icon(Icons.Filled.DeleteSweep, contentDescription = stringResource(R.string.chef_clear_chat))
+                        }
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHost) }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.chef_today_gaps_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.chef_today_gaps_macros,
+                            ui.gapSummary.remainingCalories,
+                            ui.gapSummary.remainingProtein,
+                            ui.gapSummary.remainingCarbs,
+                            ui.gapSummary.remainingFat
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.chef_pantry_summary, ui.pantryCount, ui.expiringCount),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                quickChips.forEach { (label, prompt) ->
+                    AssistChip(
+                        onClick = { if (!ui.sending) vm.sendMessage(prompt) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (ui.messages.isEmpty()) {
+                    item {
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Text(
+                                text = stringResource(R.string.chef_empty_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(18.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(ui.messages, key = { it.id }) { msg ->
+                        ChefMessageItem(
+                            message = msg,
+                            onAddMissingToShopping = { prop -> vm.addMissingToShopping(msg.id, prop) },
+                            onCookAndSendToFudAi = { prop, deduct ->
+                                vm.cookAndSendToFudAi(context, msg.id, prop, deduct)
+                            },
+                            onCopyRecipe = { prop -> vm.copyRecipeText(context, prop) },
+                            onDismissMeal = { prop -> vm.dismissMealProposal(msg.id, prop) },
+                            onConfirmPantry = { prop -> vm.confirmPantryProposal(msg.id, prop) },
+                            onDismissPantry = { prop -> vm.dismissPantryProposal(msg.id, prop) },
+                            onConfirmShopping = { prop -> vm.confirmShoppingProposal(msg.id, prop) },
+                            onDismissShopping = { prop -> vm.dismissShoppingProposal(msg.id, prop) },
+                            onConfirmPrefs = { prop -> vm.confirmPreferenceProposal(msg.id, prop) },
+                            onDismissPrefs = { prop -> vm.dismissPreferenceProposal(msg.id, prop) }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(onClick = { speechLauncher.launch() }, enabled = !ui.sending) {
+                    Icon(Icons.Filled.Mic, contentDescription = stringResource(R.string.pantry_action_voice))
+                }
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    placeholder = { Text(stringResource(R.string.chef_input_placeholder)) },
+                    maxLines = 4,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(
+                        onSend = {
+                            if (input.isNotBlank() && !ui.sending) {
+                                val txt = input
+                                input = ""
+                                keyboard?.hide()
+                                vm.sendMessage(txt)
+                            }
+                        }
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        val txt = input
+                        input = ""
+                        keyboard?.hide()
+                        vm.sendMessage(txt)
+                    },
+                    enabled = input.isNotBlank() && !ui.sending
+                ) {
+                    if (ui.sending) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.chef_send))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChefMessageItem(
+    message: ChefMessage,
+    onAddMissingToShopping: (com.youramon.pantryramon.model.ChefMealProposal) -> Unit,
+    onCookAndSendToFudAi: (com.youramon.pantryramon.model.ChefMealProposal, Boolean) -> Unit,
+    onCopyRecipe: (com.youramon.pantryramon.model.ChefMealProposal) -> Unit,
+    onDismissMeal: (com.youramon.pantryramon.model.ChefMealProposal) -> Unit,
+    onConfirmPantry: (com.youramon.pantryramon.model.ChefPantryProposal) -> Unit,
+    onDismissPantry: (com.youramon.pantryramon.model.ChefPantryProposal) -> Unit,
+    onConfirmShopping: (com.youramon.pantryramon.model.ChefShoppingProposal) -> Unit,
+    onDismissShopping: (com.youramon.pantryramon.model.ChefShoppingProposal) -> Unit,
+    onConfirmPrefs: (com.youramon.pantryramon.model.ChefPreferenceProposal) -> Unit,
+    onDismissPrefs: (com.youramon.pantryramon.model.ChefPreferenceProposal) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (message.content.isNotBlank()) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (message.isUser) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    modifier = Modifier.widthIn(max = 320.dp)
+                ) {
+                    Text(
+                        text = message.content,
+                        color = if (message.isUser) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        }
+
+        message.mealProposals.forEach { prop ->
+            MealRecipeCard(
+                proposal = prop,
+                onAddMissingToShopping = { onAddMissingToShopping(prop) },
+                onCookAndSendToFudAi = { deduct -> onCookAndSendToFudAi(prop, deduct) },
+                onCopyText = { onCopyRecipe(prop) },
+                onDismiss = { onDismissMeal(prop) }
+            )
+        }
+
+        message.pantryProposals.forEach { prop ->
+            PantryUpdateCard(
+                proposal = prop,
+                onConfirm = { onConfirmPantry(prop) },
+                onDismiss = { onDismissPantry(prop) }
+            )
+        }
+
+        message.shoppingProposals.forEach { prop ->
+            ShoppingUpdateCard(
+                proposal = prop,
+                onConfirm = { onConfirmShopping(prop) },
+                onDismiss = { onDismissShopping(prop) }
+            )
+        }
+
+        message.preferenceProposals.forEach { prop ->
+            PreferenceUpdateCard(
+                proposal = prop,
+                onConfirm = { onConfirmPrefs(prop) },
+                onDismiss = { onDismissPrefs(prop) }
+            )
         }
     }
 }

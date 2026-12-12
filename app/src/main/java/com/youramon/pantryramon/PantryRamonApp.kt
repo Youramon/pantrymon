@@ -1,6 +1,9 @@
 package com.youramon.pantryramon
 
 import android.app.Application
+import com.youramon.pantryramon.ai.AiRouter
+import com.youramon.pantryramon.ai.ChefService
+import com.youramon.pantryramon.ai.PantryAiParser
 import com.youramon.pantryramon.data.ApiKeyStore
 import com.youramon.pantryramon.data.ChefRepository
 import com.youramon.pantryramon.data.PantryRepository
@@ -31,28 +34,47 @@ class AppContainer(app: Application) {
         ChefRepository(RoomChefDataSource(database))
     }
 
-    /** Wired to full BYOK AI parsers in Milestone 3. */
+    val aiRouter: AiRouter by lazy {
+        AiRouter(settingsStore = settingsStore, apiKeyStore = apiKeyStore)
+    }
+
+    val chefService: ChefService by lazy {
+        ChefService(
+            aiRouter = aiRouter,
+            pantryRepository = pantryRepository,
+            shoppingRepository = shoppingRepository,
+            chefRepository = chefRepository,
+            settingsStore = settingsStore,
+            healthConnectManager = healthConnectManager
+        )
+    }
+
     suspend fun parsePantryText(text: String): List<PantryItemDraft> {
-        checkNotNull(apiKeyStore.apiKey(settingsStore.currentAiSettings().provider)) {
-            appContext.getString(R.string.ai_missing_key_message)
-        }
-        error(appContext.getString(R.string.ai_parser_pending_m3))
+        val raw = aiRouter.completeText(
+            systemPrompt = null,
+            userPrompt = PantryAiParser.pantryTextPrompt(text),
+            jsonOutput = true
+        )
+        return PantryAiParser.parsePantryItems(raw)
     }
 
-    /** Wired to full BYOK AI vision parsers in Milestone 3. */
     suspend fun parsePantryImages(images: List<ByteArray>, note: String? = null): List<PantryItemDraft> {
-        checkNotNull(apiKeyStore.apiKey(settingsStore.currentAiSettings().provider)) {
-            appContext.getString(R.string.ai_missing_key_message)
-        }
-        error(appContext.getString(R.string.ai_parser_pending_m3))
+        val raw = aiRouter.completeWithImages(
+            systemPrompt = null,
+            userPrompt = PantryAiParser.pantryImagePrompt(note),
+            images = images,
+            jsonOutput = true
+        )
+        return PantryAiParser.parsePantryItems(raw)
     }
 
-    /** Wired to full BYOK AI parsers in Milestone 3. */
     suspend fun parseShoppingText(text: String): List<ShoppingItemDraft> {
-        checkNotNull(apiKeyStore.apiKey(settingsStore.currentAiSettings().provider)) {
-            appContext.getString(R.string.ai_missing_key_message)
-        }
-        error(appContext.getString(R.string.ai_parser_pending_m3))
+        val raw = aiRouter.completeText(
+            systemPrompt = null,
+            userPrompt = PantryAiParser.shoppingTextPrompt(text),
+            jsonOutput = true
+        )
+        return PantryAiParser.parseShoppingItems(raw)
     }
 }
 
