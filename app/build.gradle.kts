@@ -98,6 +98,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.barcode.scanning)
+    implementation(libs.guava)
 
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
