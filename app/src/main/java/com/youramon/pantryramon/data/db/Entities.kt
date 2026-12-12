@@ -1,0 +1,203 @@
+package com.youramon.pantryramon.data.db
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.youramon.pantryramon.model.ChefMessage
+import com.youramon.pantryramon.model.ChefMealProposal
+import com.youramon.pantryramon.model.ChefPantryProposal
+import com.youramon.pantryramon.model.ChefPreferenceProposal
+import com.youramon.pantryramon.model.ChefShoppingProposal
+import com.youramon.pantryramon.model.PantryCategory
+import com.youramon.pantryramon.model.PantryItem
+import com.youramon.pantryramon.model.PantryLocation
+import com.youramon.pantryramon.model.ShoppingItem
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.Instant
+import java.util.UUID
+
+internal val DbJson = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+}
+
+@Entity(
+    tableName = "pantry_items",
+    indices = [
+        Index("normalizedName"),
+        Index("location"),
+        Index("expiresOn")
+    ]
+)
+data class PantryItemEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val normalizedName: String,
+    val quantity: Double?,
+    val unit: String?,
+    val location: String,
+    val category: String,
+    val expiresOn: String?,
+    val notes: String?,
+    val barcode: String?,
+    val caloriesPer100g: Double?,
+    val proteinPer100g: Double?,
+    val carbsPer100g: Double?,
+    val fatPer100g: Double?,
+    val addedAtEpochMs: Long,
+    val updatedAtEpochMs: Long
+) {
+    fun toModel(): PantryItem = PantryItem(
+        id = UUID.fromString(id),
+        name = name,
+        quantity = quantity,
+        unit = unit,
+        location = PantryLocation.fromWire(location),
+        category = PantryCategory.fromWire(category),
+        expiresOn = expiresOn,
+        notes = notes,
+        barcode = barcode,
+        caloriesPer100g = caloriesPer100g,
+        proteinPer100g = proteinPer100g,
+        carbsPer100g = carbsPer100g,
+        fatPer100g = fatPer100g,
+        addedAt = Instant.ofEpochMilli(addedAtEpochMs),
+        updatedAt = Instant.ofEpochMilli(updatedAtEpochMs)
+    )
+
+    companion object {
+        fun fromModel(item: PantryItem): PantryItemEntity = PantryItemEntity(
+            id = item.id.toString(),
+            name = item.name,
+            normalizedName = item.normalizedName(),
+            quantity = item.quantity,
+            unit = item.unit,
+            location = item.location.wireValue,
+            category = item.category.wireValue,
+            expiresOn = item.expiresOn,
+            notes = item.notes,
+            barcode = item.barcode,
+            caloriesPer100g = item.caloriesPer100g,
+            proteinPer100g = item.proteinPer100g,
+            carbsPer100g = item.carbsPer100g,
+            fatPer100g = item.fatPer100g,
+            addedAtEpochMs = item.addedAt.toEpochMilli(),
+            updatedAtEpochMs = item.updatedAt.toEpochMilli()
+        )
+    }
+}
+
+@Entity(
+    tableName = "shopping_items",
+    indices = [
+        Index("checked"),
+        Index("category"),
+        Index("normalizedName")
+    ]
+)
+data class ShoppingItemEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val normalizedName: String,
+    val quantity: Double?,
+    val unit: String?,
+    val category: String,
+    val targetLocation: String,
+    val checked: Boolean,
+    val sourceRecipeTitle: String?,
+    val sourceRecipeId: String?,
+    val notes: String?,
+    val barcode: String?,
+    val caloriesPer100g: Double?,
+    val proteinPer100g: Double?,
+    val carbsPer100g: Double?,
+    val fatPer100g: Double?,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long
+) {
+    fun toModel(): ShoppingItem = ShoppingItem(
+        id = UUID.fromString(id),
+        name = name,
+        quantity = quantity,
+        unit = unit,
+        category = PantryCategory.fromWire(category),
+        targetLocation = PantryLocation.fromWire(targetLocation),
+        checked = checked,
+        sourceRecipeTitle = sourceRecipeTitle,
+        sourceRecipeId = sourceRecipeId?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+        notes = notes,
+        barcode = barcode,
+        caloriesPer100g = caloriesPer100g,
+        proteinPer100g = proteinPer100g,
+        carbsPer100g = carbsPer100g,
+        fatPer100g = fatPer100g,
+        createdAt = Instant.ofEpochMilli(createdAtEpochMs),
+        updatedAt = Instant.ofEpochMilli(updatedAtEpochMs)
+    )
+
+    companion object {
+        fun fromModel(item: ShoppingItem): ShoppingItemEntity = ShoppingItemEntity(
+            id = item.id.toString(),
+            name = item.name,
+            normalizedName = item.normalizedName(),
+            quantity = item.quantity,
+            unit = item.unit,
+            category = item.category.wireValue,
+            targetLocation = item.targetLocation.wireValue,
+            checked = item.checked,
+            sourceRecipeTitle = item.sourceRecipeTitle,
+            sourceRecipeId = item.sourceRecipeId?.toString(),
+            notes = item.notes,
+            barcode = item.barcode,
+            caloriesPer100g = item.caloriesPer100g,
+            proteinPer100g = item.proteinPer100g,
+            carbsPer100g = item.carbsPer100g,
+            fatPer100g = item.fatPer100g,
+            createdAtEpochMs = item.createdAt.toEpochMilli(),
+            updatedAtEpochMs = item.updatedAt.toEpochMilli()
+        )
+    }
+}
+
+@Entity(
+    tableName = "chef_messages",
+    indices = [Index("createdAtEpochMs")]
+)
+data class ChefMessageEntity(
+    @PrimaryKey val id: String,
+    val isUser: Boolean,
+    val content: String,
+    val createdAtEpochMs: Long,
+    val mealProposalsJson: String,
+    val pantryProposalsJson: String,
+    val shoppingProposalsJson: String,
+    val preferenceProposalsJson: String
+) {
+    fun toModel(): ChefMessage = ChefMessage(
+        id = UUID.fromString(id),
+        isUser = isUser,
+        content = content,
+        createdAt = Instant.ofEpochMilli(createdAtEpochMs),
+        mealProposals = decodeList(mealProposalsJson),
+        pantryProposals = decodeList(pantryProposalsJson),
+        shoppingProposals = decodeList(shoppingProposalsJson),
+        preferenceProposals = decodeList(preferenceProposalsJson)
+    )
+
+    companion object {
+        private inline fun <reified T> decodeList(raw: String): List<T> =
+            if (raw.isBlank()) emptyList() else runCatching { DbJson.decodeFromString<List<T>>(raw) }.getOrDefault(emptyList())
+
+        fun fromModel(msg: ChefMessage): ChefMessageEntity = ChefMessageEntity(
+            id = msg.id.toString(),
+            isUser = msg.isUser,
+            content = msg.content,
+            createdAtEpochMs = msg.createdAt.toEpochMilli(),
+            mealProposalsJson = DbJson.encodeToString(msg.mealProposals),
+            pantryProposalsJson = DbJson.encodeToString(msg.pantryProposals),
+            shoppingProposalsJson = DbJson.encodeToString(msg.shoppingProposals),
+            preferenceProposalsJson = DbJson.encodeToString(msg.preferenceProposals)
+        )
+    }
+}
