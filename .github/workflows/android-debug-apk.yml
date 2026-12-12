@@ -36,13 +36,13 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
       - name: Prepare APK filename
-        run: cp app/build/outputs/apk/debug/app-debug.apk pantrymon-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk pantrymon-ai-debug.apk
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pantrymon-debug-apk
-          path: pantrymon-debug.apk
+          name: pantrymon-ai-debug-apk
+          path: pantrymon-ai-debug.apk
           retention-days: 30
 
       - name: Publish rolling Debug Pre-Release
@@ -53,17 +53,17 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           if gh release view debug-latest -R "$REPO" >/dev/null 2>&1; then
-            gh release upload debug-latest pantrymon-debug.apk -R "$REPO" --clobber
+            gh release upload debug-latest pantrymon-ai-debug.apk -R "$REPO" --clobber
             gh release edit debug-latest -R "$REPO" \
               --target "$SHA" \
               --prerelease \
-              --title "Pantrymon Debug Preview" \
-              --notes "Latest Android Debug APK built from $SHA (installs alongside release as Pantrymon Debug)."
+              --title "Pantrymon AI Debug Preview" \
+              --notes "Latest Android Debug APK built from $SHA (installs alongside release as Pantrymon AI Debug)."
           else
-            gh release create debug-latest pantrymon-debug.apk \
+            gh release create debug-latest pantrymon-ai-debug.apk \
               -R "$REPO" \
               --target "$SHA" \
               --prerelease \
-              --title "Pantrymon Debug Preview" \
-              --notes "Latest Android Debug APK built from $SHA (installs alongside release as Pantrymon Debug)."
+              --title "Pantrymon AI Debug Preview" \
+              --notes "Latest Android Debug APK built from $SHA (installs alongside release as Pantrymon AI Debug)."
           fi

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Pantrymon</string>
+    <string name="app_name">Pantrymon AI</string>
     <string name="nav_pantry">Pantry</string>
     <string name="nav_shopping">Shopping</string>
     <string name="nav_planner">Planner</string>
@@ -8,7 +8,7 @@
     <string name="nav_settings">Settings</string>
 
     <string name="health_rationale_title">Health Connect Access</string>
-    <string name="health_rationale_body">Pantrymon only reads your today\'s nutrition logs, body weight, and optional body fat percentage locally from Health Connect so it can compute remaining macro/micronutrient targets and recommend meals that fit your day. Data never leaves your device except to the AI provider you configure.</string>
+    <string name="health_rationale_body">Pantrymon AI only reads your today\'s nutrition logs, body weight, and optional body fat percentage locally from Health Connect so it can compute remaining macro/micronutrient targets and recommend meals that fit your day. Data never leaves your device except to the AI provider you configure.</string>
 
     <string name="common_close">Close</string>
     <string name="common_cancel">Cancel</string>

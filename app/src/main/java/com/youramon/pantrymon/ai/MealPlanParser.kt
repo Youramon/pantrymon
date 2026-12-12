@@ -41,7 +41,7 @@ object MealPlanParser {
         val sortedPantry = sortPantryForPrompt(pantryItems, today)
 
         return buildString {
-            appendLine("You are Pantrymon Meal Planner. Plan meals for the requested slots.")
+            appendLine("You are Pantrymon AI Meal Planner. Plan meals for the requested slots.")
             appendLine("Language: Write all dish titles, summaries, and ingredient names in $langName.")
             appendLine("Today's date: ${today.format(DateTimeFormatter.ISO_LOCAL_DATE)}")
             appendLine()
@@ -113,7 +113,7 @@ object MealPlanParser {
         ).joinToString("; ")
 
         return buildString {
-            appendLine("You are Pantrymon Meal Planner. Suggest ONE fresh alternative meal for this single slot.")
+            appendLine("You are Pantrymon AI Meal Planner. Suggest ONE fresh alternative meal for this single slot.")
             appendLine("Language: Write title, summary, and ingredient names in $langName.")
             appendLine("IMPORTANT: Omit step-by-step cooking instructions (compact Variante 1 format). All amounts & macros MUST be per 1 serving.")
             appendLine()

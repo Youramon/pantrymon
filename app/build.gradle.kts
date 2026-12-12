@@ -35,7 +35,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            manifestPlaceholders["launcherAppName"] = "Pantrymon Debug"
+            manifestPlaceholders["launcherAppName"] = "Pantrymon AI Debug"
         }
     }
 

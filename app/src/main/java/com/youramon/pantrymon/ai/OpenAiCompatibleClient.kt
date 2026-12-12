@@ -179,7 +179,7 @@ object OpenAiCompatibleClient {
         }
         if (provider == AiProvider.OPENROUTER) {
             builder.header("HTTP-Referer", "https://github.com/Youramon/pantrymon")
-            builder.header("X-Title", "Pantrymon")
+            builder.header("X-Title", "Pantrymon AI")
         }
 
         val bodyStr = HttpCallExecutor.execute(client, builder.build())

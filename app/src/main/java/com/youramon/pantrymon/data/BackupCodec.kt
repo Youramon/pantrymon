@@ -47,7 +47,7 @@ object BackupCodec {
             "Unsupported backup format: ${parsed.format}"
         }
         require(parsed.version <= PantrymonBackup.VERSION) {
-            "Backup version ${parsed.version} requires a newer version of Pantrymon"
+            "Backup version ${parsed.version} requires a newer version of Pantrymon AI"
         }
         parsed.copy(
             cookingPreferences = parsed.cookingPreferences.sanitized()
