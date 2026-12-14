@@ -11,6 +11,7 @@ import com.youramon.pantrymon.model.PantryUnits
 import com.youramon.pantrymon.model.PlannedIngredient
 import com.youramon.pantrymon.model.PlannedMeal
 import com.youramon.pantrymon.model.RecipeDetailLevel
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -26,6 +27,11 @@ import kotlin.math.roundToInt
 
 object MealPlanParser {
 
+    /** LLMs like to leave a trailing comma behind; everything else stays strict. */
+    @OptIn(ExperimentalSerializationApi::class)
+    private val lenientJson = Json { allowTrailingComma = true }
+    private val thinkBlock = Regex("<think>.*?</think>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+
     fun buildWeekPlanPrompt(
         slotsToGenerate: List<MealPlanSlot>,
         alreadyPlannedSlots: List<MealPlanSlot>,
@@ -34,6 +40,7 @@ object MealPlanParser {
         preferences: CookingPreferences,
         allergens: List<String>,
         today: LocalDate = LocalDate.now(),
+        todayActivityNote: String? = null,
         languageGerman: Boolean = Locale.getDefault().language.equals("de", ignoreCase = true)
     ): String {
         val locale = if (languageGerman) Locale.GERMAN else Locale.ENGLISH
@@ -52,6 +59,11 @@ object MealPlanParser {
             appendLine("- Avoid duplicate dishes across the week unless explicitly requested.")
             appendLine()
             appendDailyTargetsAndPrefs(this, targets, preferences, allergens)
+            todayActivityNote?.let {
+                appendLine("## Activity Today (${today.format(DateTimeFormatter.ISO_LOCAL_DATE)} only, other days keep the normal target)")
+                appendLine("- $it")
+                appendLine()
+            }
             appendPantrySection(this, sortedPantry, today)
 
             if (alreadyPlannedSlots.isNotEmpty()) {
@@ -102,6 +114,7 @@ object MealPlanParser {
         preferences: CookingPreferences,
         allergens: List<String>,
         today: LocalDate = LocalDate.now(),
+        todayActivityNote: String? = null,
         languageGerman: Boolean = Locale.getDefault().language.equals("de", ignoreCase = true)
     ): String {
         val locale = if (languageGerman) Locale.GERMAN else Locale.ENGLISH
@@ -118,6 +131,11 @@ object MealPlanParser {
             appendLine("IMPORTANT: Omit step-by-step cooking instructions (compact Variante 1 format). All amounts & macros MUST be per 1 serving.")
             appendLine()
             appendDailyTargetsAndPrefs(this, targets, preferences, allergens)
+            todayActivityNote?.let {
+                appendLine("## Activity Today (${today.format(DateTimeFormatter.ISO_LOCAL_DATE)} only, other days keep the normal target)")
+                appendLine("- $it")
+                appendLine()
+            }
             appendPantrySection(this, sortedPantry, today)
 
             if (sameDayOtherSlots.isNotEmpty()) {
@@ -185,8 +203,9 @@ object MealPlanParser {
 
     fun parsePlannedMeals(raw: String): Map<String, PlannedMeal> {
         val cleaned = stripMarkdownFences(raw)
-        val root = runCatching { Json.parseToJsonElement(cleaned) }.getOrNull()
+        val root = runCatching { lenientJson.parseToJsonElement(cleaned) }.getOrNull()
             ?: extractEmbeddedJson(cleaned)
+            ?: salvageCompleteMeals(cleaned)
             ?: throw AiError.InvalidResponse
 
         val array = when (root) {
@@ -233,9 +252,32 @@ object MealPlanParser {
         return result
     }
 
+    /**
+     * Maps parsed meals onto the requested slots. Models occasionally alter the slot_id (case, spaces,
+     * extra text) or drop it; a meal is never put into a slot that clearly belongs to another one.
+     */
+    fun assignToSlots(
+        parsed: Map<String, PlannedMeal>,
+        slots: List<MealPlanSlot>
+    ): Map<String, PlannedMeal> {
+        val assigned = linkedMapOf<String, PlannedMeal>()
+        for (slot in slots) {
+            val meal = parsed[slot.id]
+                ?: parsed.entries.firstOrNull { it.key.trim().equals(slot.id, ignoreCase = true) }?.value
+                ?: parsed.entries.firstOrNull { (key, _) ->
+                    key.contains(slot.dateIso) && key.contains(slot.slotType.wireValue, ignoreCase = true)
+                }?.value
+            if (meal != null) assigned[slot.id] = meal
+        }
+        if (assigned.isEmpty() && (parsed.size == slots.size || slots.size == 1)) {
+            slots.zip(parsed.values).forEach { (slot, meal) -> assigned[slot.id] = meal }
+        }
+        return assigned
+    }
+
     fun parseInstructions(raw: String): List<String> {
         val cleaned = stripMarkdownFences(raw)
-        val root = runCatching { Json.parseToJsonElement(cleaned) }.getOrNull()
+        val root = runCatching { lenientJson.parseToJsonElement(cleaned) }.getOrNull()
             ?: extractEmbeddedJson(cleaned)
 
         val jsonSteps = when (root) {
@@ -361,22 +403,47 @@ object MealPlanParser {
         val objStart = cleaned.indexOf('{')
         val objEnd = cleaned.lastIndexOf('}')
         if (objStart >= 0 && objEnd > objStart) {
-            runCatching { Json.parseToJsonElement(cleaned.substring(objStart, objEnd + 1)) }.getOrNull()?.let {
+            runCatching { lenientJson.parseToJsonElement(cleaned.substring(objStart, objEnd + 1)) }.getOrNull()?.let {
                 return it
             }
         }
         val arrStart = cleaned.indexOf('[')
         val arrEnd = cleaned.lastIndexOf(']')
         if (arrStart >= 0 && arrEnd > arrStart) {
-            runCatching { Json.parseToJsonElement(cleaned.substring(arrStart, arrEnd + 1)) }.getOrNull()?.let {
+            runCatching { lenientJson.parseToJsonElement(cleaned.substring(arrStart, arrEnd + 1)) }.getOrNull()?.let {
                 return it
             }
         }
         return null
     }
 
+    /** A reply cut off by a token limit still contains complete meals: keep those instead of none. */
+    private fun salvageCompleteMeals(text: String): JsonArray? {
+        val listStart = text.indexOf('[', text.indexOf("\"meals\"").coerceAtLeast(0))
+        if (listStart < 0) return null
+        val found = mutableListOf<JsonElement>()
+        var depth = 0
+        var objectStart = -1
+        var inString = false
+        var escaped = false
+        for (i in listStart + 1 until text.length) {
+            val c = text[i]
+            when {
+                escaped -> escaped = false
+                inString -> if (c == '\\') escaped = true else if (c == '"') inString = false
+                c == '"' -> inString = true
+                c == '{' -> if (depth++ == 0) objectStart = i
+                c == '}' && depth > 0 -> if (--depth == 0) {
+                    runCatching { lenientJson.parseToJsonElement(text.substring(objectStart, i + 1)) }
+                        .getOrNull()?.let(found::add)
+                }
+            }
+        }
+        return found.takeIf { it.isNotEmpty() }?.let(::JsonArray)
+    }
+
     private fun stripMarkdownFences(raw: String): String {
-        val trimmed = raw.trim()
+        val trimmed = raw.replace(thinkBlock, "").trim()
         if (!trimmed.startsWith("```")) return trimmed
         val firstNewline = trimmed.indexOf('\n')
         if (firstNewline < 0) return trimmed.trim('`').trim()

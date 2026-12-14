@@ -49,6 +49,17 @@ sealed class AiError(message: String, cause: Throwable? = null) : Exception(mess
     data object InvalidResponse : AiError("Could not parse AI response")
     class Api(val statusCode: Int, message: String) : AiError("HTTP $statusCode: $message")
 
+    companion object {
+        /** A readable message for any failure, so no error ends up as a crash or an empty hint. */
+        fun messageFor(error: Throwable, context: Context): String = when (error) {
+            is AiError -> error.userMessage(context)
+            else -> context.getString(
+                R.string.error_unexpected,
+                listOfNotNull(error.javaClass.simpleName, error.localizedMessage).joinToString(": ").take(200)
+            )
+        }
+    }
+
     fun userMessage(context: Context): String = when (this) {
         MissingApiKey -> context.getString(R.string.ai_missing_key_message)
         Unauthorized -> context.getString(R.string.ai_error_unauthorized)

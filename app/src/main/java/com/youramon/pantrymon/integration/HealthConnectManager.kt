@@ -8,17 +8,24 @@ import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.youramon.pantrymon.model.BodyMetricsSnapshot
+import com.youramon.pantrymon.model.DailyActivitySummary
 import com.youramon.pantrymon.model.DailyNutritionSummary
+import com.youramon.pantrymon.model.ExerciseSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -35,14 +42,16 @@ data class HealthConnectUiState(
     val hasNutritionRead: Boolean = false,
     val hasWeightRead: Boolean = false,
     val hasBodyFatRead: Boolean = false,
+    val hasActivityRead: Boolean = false,
     val loading: Boolean = false,
     val todaySummary: DailyNutritionSummary = DailyNutritionSummary(),
+    val todayActivity: DailyActivitySummary = DailyActivitySummary(),
     val bodyMetrics: BodyMetricsSnapshot = BodyMetricsSnapshot(),
     val lastSyncedEpochMs: Long? = null,
     val errorMessage: String? = null
 ) {
     val isConnected: Boolean
-        get() = hasNutritionRead || hasWeightRead || hasBodyFatRead
+        get() = hasNutritionRead || hasWeightRead || hasBodyFatRead || hasActivityRead
 }
 
 data class RawNutritionSample(
@@ -74,9 +83,19 @@ class HealthConnectManager(private val context: Context) {
     private val nutritionRead = HealthPermission.getReadPermission(NutritionRecord::class)
     private val weightRead = HealthPermission.getReadPermission(WeightRecord::class)
     private val bodyFatRead = HealthPermission.getReadPermission(BodyFatRecord::class)
+    private val activeCaloriesRead = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
+    private val totalCaloriesRead = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
+    private val exerciseRead = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     private val historyRead = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
 
-    val corePermissions: Set<String> = setOf(nutritionRead, weightRead, bodyFatRead)
+    val corePermissions: Set<String> = setOf(
+        nutritionRead,
+        weightRead,
+        bodyFatRead,
+        activeCaloriesRead,
+        totalCaloriesRead,
+        exerciseRead
+    )
     val connectPermissions: Set<String> = corePermissions + historyRead
 
     private val client: HealthConnectClient? by lazy {
@@ -89,7 +108,8 @@ class HealthConnectManager(private val context: Context) {
     fun permissionRequestContract() = PermissionController.createRequestPermissionResultContract()
 
     fun availability(): HealthConnectAvailability {
-        val sdkStatus = HealthConnectClient.getSdkStatus(context, PROVIDER_PACKAGE)
+        val sdkStatus = runCatching { HealthConnectClient.getSdkStatus(context, PROVIDER_PACKAGE) }
+            .getOrDefault(HealthConnectClient.SDK_UNAVAILABLE)
         return when (sdkStatus) {
             HealthConnectClient.SDK_AVAILABLE -> HealthConnectAvailability.AVAILABLE
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthConnectAvailability.UPDATE_REQUIRED
@@ -142,13 +162,17 @@ class HealthConnectManager(private val context: Context) {
 
             val metrics = readLatestBodyMetrics(c, hasWeight, hasBf)
 
+            val activity = readTodayActivity(c, zoneId, granted, metrics.weightKg)
+
             val next = HealthConnectUiState(
                 availability = avail,
                 hasNutritionRead = hasNutr,
                 hasWeightRead = hasWeight,
                 hasBodyFatRead = hasBf,
+                hasActivityRead = activeCaloriesRead in granted || exerciseRead in granted,
                 loading = false,
                 todaySummary = todaySummary,
+                todayActivity = activity,
                 bodyMetrics = metrics,
                 lastSyncedEpochMs = System.currentTimeMillis(),
                 errorMessage = null
@@ -212,6 +236,76 @@ class HealthConnectManager(private val context: Context) {
             )
         }
         return aggregateNutritionSamples(dateIso = today.toString(), samples = samples)
+    }
+
+    /** Every part is optional: missing permissions or a failing read only leave that part out. */
+    private suspend fun readTodayActivity(
+        c: HealthConnectClient,
+        zoneId: ZoneId,
+        granted: Set<String>,
+        weightKg: Double?
+    ): DailyActivitySummary {
+        val start = LocalDate.now(zoneId).atStartOfDay(zoneId).toInstant()
+        val end = Instant.now().coerceAtLeast(start.plusSeconds(1))
+
+        val sessions = if (exerciseRead in granted) {
+            readOrNull {
+                readAllPages { pageToken ->
+                    val resp = c.readRecords(
+                        ReadRecordsRequest(
+                            recordType = ExerciseSessionRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(start, end),
+                            pageToken = pageToken
+                        )
+                    )
+                    resp.records to resp.pageToken
+                }
+            }.orEmpty()
+        } else emptyList()
+
+        // Health Connect's aggregation removes duplicates when phone and watch both report.
+        val active = if (activeCaloriesRead in granted) {
+            readOrNull {
+                val metric = ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL
+                c.aggregate(AggregateRequest(setOf(metric), TimeRangeFilter.between(start, end)))[metric]?.inKilocalories
+            }
+        } else null
+
+        // Two apps may log the same workout, so overlapping sessions are merged first.
+        val windows = mergeOverlapping(sessions.map { maxOf(it.startTime, start) to minOf(it.endTime, end) })
+        val workoutTotal = if (totalCaloriesRead in granted && windows.isNotEmpty()) {
+            readOrNull {
+                val metric = TotalCaloriesBurnedRecord.ENERGY_TOTAL
+                windows.sumOf { (from, to) ->
+                    c.aggregate(AggregateRequest(setOf(metric), TimeRangeFilter.between(from, to)))[metric]
+                        ?.inKilocalories ?: 0.0
+                }
+            }
+        } else null
+
+        return DailyActivitySummary(
+            activeCalories = DailyActivitySummary.estimateActiveCalories(
+                activeCalories = active,
+                workoutTotalCalories = workoutTotal,
+                workoutMinutes = windows.sumOf { (from, to) -> Duration.between(from, to).toMinutes() }.toInt(),
+                weightKg = weightKg
+            ),
+            exercises = sessions.map {
+                ExerciseSummary(
+                    name = it.title?.trim()?.takeIf(String::isNotEmpty) ?: exerciseName(it.exerciseType),
+                    minutes = Duration.between(it.startTime, it.endTime).toMinutes().toInt()
+                )
+            }.distinct()
+        )
+    }
+
+    private suspend fun <T> readOrNull(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Health Connect activity read failed", e)
+        null
     }
 
     private suspend fun readLatestBodyMetrics(
@@ -279,6 +373,40 @@ class HealthConnectManager(private val context: Context) {
     companion object {
         private const val TAG = "PantrymonHC"
         private const val PROVIDER_PACKAGE = "com.google.android.apps.healthdata"
+
+        fun mergeOverlapping(ranges: List<Pair<Instant, Instant>>): List<Pair<Instant, Instant>> {
+            val merged = mutableListOf<Pair<Instant, Instant>>()
+            ranges.filter { it.first < it.second }.sortedBy { it.first }.forEach { range ->
+                val last = merged.lastOrNull()
+                if (last != null && range.first <= last.second) {
+                    merged[merged.lastIndex] = last.first to maxOf(last.second, range.second)
+                } else {
+                    merged += range
+                }
+            }
+            return merged
+        }
+
+        /** Only read by the AI, hence English and limited to the common types. */
+        private fun exerciseName(type: Int): String = when (type) {
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "running"
+            ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "walking"
+            ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "hiking"
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "cycling"
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL,
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "swimming"
+            ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+            ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> "strength training"
+            ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "HIIT"
+            ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "yoga"
+            ExerciseSessionRecord.EXERCISE_TYPE_SOCCER -> "soccer"
+            ExerciseSessionRecord.EXERCISE_TYPE_ROWING,
+            ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE -> "rowing"
+            ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL -> "elliptical"
+            else -> "workout"
+        }
 
         fun aggregateNutritionSamples(
             dateIso: String,

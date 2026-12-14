@@ -6,6 +6,7 @@ import com.youramon.pantrymon.model.ChefPantryProposal
 import com.youramon.pantrymon.model.ChefPantryProposalItem
 import com.youramon.pantrymon.model.ChefPreferenceProposal
 import com.youramon.pantrymon.model.ChefShoppingProposal
+import com.youramon.pantrymon.model.DailyActivitySummary
 import com.youramon.pantrymon.model.DailyNutritionSummary
 import com.youramon.pantrymon.model.DailyNutritionTargets
 import com.youramon.pantrymon.model.MealTypeHint
@@ -85,6 +86,7 @@ class ChefTools(
     private val targets: DailyNutritionTargets,
     private val consumedToday: DailyNutritionSummary,
     private val collector: ChefProposalCollector = ChefProposalCollector(),
+    private val activityToday: DailyActivitySummary = DailyActivitySummary(),
     private val clock: Clock = Clock.systemDefaultZone()
 ) {
     val proposals: ChefProposalCollector get() = collector
@@ -171,6 +173,15 @@ class ChefTools(
             put("meals_logged", consumedToday.mealCount)
             putJsonArray("meal_names") {
                 consumedToday.mealNames.forEach { add(JsonPrimitive(it)) }
+            }
+            if (activityToday.hasData) {
+                putJsonObject("activity") {
+                    activityToday.activeCalories?.let { put("active_kcal_burned", it.roundToInt()) }
+                    put("extra_kcal_included_in_target", targets.activityBonusCalories)
+                    putJsonArray("workouts") {
+                        activityToday.exercises.forEach { add(JsonPrimitive("${it.name} ${it.minutes} min")) }
+                    }
+                }
             }
             putJsonObject("macros") {
                 putJsonObject("calories") {
@@ -460,7 +471,7 @@ class ChefTools(
                 ),
                 AiToolDefinition(
                     name = "get_daily_nutrition_gaps",
-                    description = "Fetch today's consumed macros/micros (from Health Connect) vs daily targets and remaining shortfalls.",
+                    description = "Fetch today's consumed macros/micros and activity (from Health Connect) vs daily targets and remaining shortfalls.",
                     parametersSchema = buildJsonObject {
                         put("type", "object")
                         putJsonObject("properties") {}
@@ -490,7 +501,10 @@ class ChefTools(
                             }
                             putJsonObject("servings") { put("type", "number") }
                             putJsonObject("prep_time_minutes") { put("type", "integer") }
-                            putJsonObject("calories") { put("type", "integer") }
+                            putJsonObject("calories") {
+                                put("type", "integer")
+                                put("description", "Total for all servings, like the macros and ingredient amounts")
+                            }
                             putJsonObject("protein_g") { put("type", "number") }
                             putJsonObject("carbs_g") { put("type", "number") }
                             putJsonObject("fat_g") { put("type", "number") }

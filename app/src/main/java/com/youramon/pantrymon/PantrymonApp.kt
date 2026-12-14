@@ -1,6 +1,7 @@
 package com.youramon.pantrymon
 
 import android.app.Application
+import androidx.core.content.ContextCompat
 import com.youramon.pantrymon.ai.AiRouter
 import com.youramon.pantrymon.ai.ChefService
 import com.youramon.pantrymon.ai.MealPlanAiService
@@ -24,6 +25,10 @@ import com.youramon.pantrymon.model.ShoppingItemDraft
 
 class AppContainer(app: Application) {
     val appContext = app.applicationContext
+
+    /** App context in the language chosen in the app; needed below Android 13, where only activities follow it. */
+    val localizedContext get() = ContextCompat.getContextForLanguage(appContext)
+
     val database: PantryDatabase by lazy { PantryDatabase.create(app) }
     val settingsStore: SettingsStore by lazy { SettingsStore(app) }
     val apiKeyStore: ApiKeyStore by lazy { ApiKeyStore(app) }

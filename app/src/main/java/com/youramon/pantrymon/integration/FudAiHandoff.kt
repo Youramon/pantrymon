@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.youramon.pantrymon.model.ChefMealProposal
+import com.youramon.pantrymon.ui.components.markdownToPlainText
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -71,9 +72,9 @@ object FudAiHandoff {
             }
 
             val noteParts = buildList {
-                proposal.whyItFits?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+                proposal.whyItFits?.trim()?.takeIf { it.isNotEmpty() }?.let { add(markdownToPlainText(it)) }
                 if (proposal.instructions.isNotEmpty()) {
-                    add(proposal.instructions.mapIndexed { idx, step -> "${idx + 1}. $step" }.joinToString(" "))
+                    add(proposal.instructions.mapIndexed { idx, step -> "${idx + 1}. ${markdownToPlainText(step)}" }.joinToString(" "))
                 }
             }
             if (noteParts.isNotEmpty()) {
@@ -115,6 +116,9 @@ object FudAiHandoff {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
+    fun isInstalled(context: Context): Boolean =
+        Intent(Intent.ACTION_VIEW, Uri.parse("$SCHEME://$HOST")).resolveActivity(context.packageManager) != null
+
     fun launchInFudAi(context: Context, proposal: ChefMealProposal): Boolean = try {
         context.startActivity(createLaunchIntent(proposal))
         true
@@ -146,7 +150,7 @@ object FudAiHandoff {
 
         proposal.whyItFits?.trim()?.takeIf { it.isNotEmpty() }?.let {
             appendLine()
-            appendLine(it)
+            appendLine(markdownToPlainText(it))
         }
 
         val allIngredients = proposal.pantryIngredients + proposal.missingIngredients
@@ -162,7 +166,7 @@ object FudAiHandoff {
             appendLine()
             appendLine(if (german) "Zubereitung:" else "Instructions:")
             proposal.instructions.forEachIndexed { idx, step ->
-                appendLine("${idx + 1}. $step")
+                appendLine("${idx + 1}. ${markdownToPlainText(step)}")
             }
         }
     }.trim()

@@ -2,6 +2,7 @@ package com.youramon.pantrymon
 
 import com.youramon.pantrymon.ai.AiError
 import com.youramon.pantrymon.ai.MealPlanParser
+import com.youramon.pantrymon.model.MealPlanSlot
 import com.youramon.pantrymon.model.MealSlotType
 import com.youramon.pantrymon.model.PantryCategory
 import com.youramon.pantrymon.model.PantryLocation
@@ -99,5 +100,40 @@ class MealPlanParserTest {
         assertEquals(2.0, proposal.servings, 0.01)
         assertEquals(360.0, proposal.pantryIngredients[0].amount ?: 0.0, 0.01)
         assertEquals(2, proposal.instructions.size)
+    }
+
+    private fun meal(id: String) =
+        """{"slot_id":"$id","title":"Dish $id","calories":500,"ingredients":[{"name":"Rice","amount":80,"unit":"g"}]}"""
+
+    @Test
+    fun `parsePlannedMeals keeps complete meals of a truncated reply`() {
+        val raw = """{"meals":[${meal("a")},${meal("b")},{"slot_id":"c","title":"Dish c","ingr"""
+        assertEquals(listOf("a", "b"), MealPlanParser.parsePlannedMeals(raw).keys.toList())
+    }
+
+    @Test
+    fun `parsePlannedMeals tolerates thinking blocks and trailing commas`() {
+        val raw = "<think>Maybe {\"meals\": []} or {so}?</think>\n{\"meals\":[${meal("a")},],}"
+        assertEquals(listOf("a"), MealPlanParser.parsePlannedMeals(raw).keys.toList())
+    }
+
+    @Test
+    fun `parsePlannedMeals reports unusable replies as InvalidResponse`() {
+        listOf("", "Sorry, I can't.", "{}", "[]", "null", "{\"meals\":[1,null]}", "{\"meals\":{}}").forEach { raw ->
+            assertThrows(raw, AiError.InvalidResponse::class.java) { MealPlanParser.parsePlannedMeals(raw) }
+        }
+    }
+
+    @Test
+    fun `assignToSlots accepts altered ids but never swaps days`() {
+        val monday = MealPlanSlot("2026-12-14_lunch", "2026-12-14", MealSlotType.LUNCH)
+        val tuesday = MealPlanSlot("2026-12-15_lunch", "2026-12-15", MealSlotType.LUNCH)
+        val parsed = MealPlanParser.parsePlannedMeals("[${meal("Tue 2026-12-15 Lunch")}]")
+        assertEquals(setOf(tuesday.id), MealPlanParser.assignToSlots(parsed, listOf(monday, tuesday)).keys)
+
+        val withoutIds = MealPlanParser.parsePlannedMeals("""[{"title":"A"},{"title":"B"}]""")
+        val assigned = MealPlanParser.assignToSlots(withoutIds, listOf(monday, tuesday))
+        assertEquals("A", assigned.getValue(monday.id).title)
+        assertEquals("B", assigned.getValue(tuesday.id).title)
     }
 }

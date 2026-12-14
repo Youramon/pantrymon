@@ -3,6 +3,7 @@ package com.youramon.pantrymon.ui.planner
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,7 @@ import com.youramon.pantrymon.integration.HealthConnectUiState
 import com.youramon.pantrymon.model.AiSettings
 import com.youramon.pantrymon.model.ConsolidatedShoppingEntry
 import com.youramon.pantrymon.model.DailyNutritionTargets
+import com.youramon.pantrymon.model.ChefMealProposal
 import com.youramon.pantrymon.model.MealPlanSlot
 import com.youramon.pantrymon.model.MealSlotMode
 import com.youramon.pantrymon.model.MealSlotType
@@ -23,6 +25,8 @@ import com.youramon.pantrymon.model.PantryItem
 import com.youramon.pantrymon.model.PlannedMeal
 import com.youramon.pantrymon.model.SavedRecipe
 import com.youramon.pantrymon.model.WeeklyPlanTemplate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -57,6 +61,9 @@ data class PlannerUiState(
     val pantryItems: List<PantryItem> = emptyList(),
     val template: WeeklyPlanTemplate = WeeklyPlanTemplate(),
     val dailyTargets: DailyNutritionTargets = NutritionProfile().computeTargets(),
+    /** Like [dailyTargets], but raised by today's exercise. */
+    val todayTargets: DailyNutritionTargets = dailyTargets,
+    val activeCaloriesToday: Double? = null,
     val aiSettings: AiSettings = AiSettings(),
     val generatingWeek: Boolean = false,
     val loadingAllInstructions: Boolean = false,
@@ -93,6 +100,12 @@ data class PlannerUiState(
             slot.meal
         }
 
+    /** Every dish once: leftovers only point to a dish that is already in the list. */
+    fun exportableRecipes(): List<ChefMealProposal> = slots
+        .filter { it.mode != MealSlotMode.LEFTOVER }
+        .mapNotNull { slot -> slot.meal?.toChefMealProposal(slot.slotType, slot.servings) }
+        .distinctBy { it.name.trim().lowercase(Locale.ROOT) }
+
     fun dailyPlannedTotals(dateIso: String): Triple<Int, Int, Int> {
         var kcal = 0
         var protein = 0.0
@@ -123,6 +136,14 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
 
     private val weekStartState = MutableStateFlow(PlannerUiState.defaultWeekMonday())
     private val transientState = MutableStateFlow(PlannerTransientState())
+
+    /** Last resort: show the error in the planner instead of taking the whole app down. */
+    private val errorHandler = CoroutineExceptionHandler { _, error ->
+        Log.e(TAG, "Planner action failed", error)
+        transientState.update {
+            it.copy(errorMessage = AiError.messageFor(error, container.localizedContext))
+        }
+    }
 
     private val weekSlotsFlow = weekStartState.flatMapLatest { start ->
         container.mealPlanRepository.observeWeek(start)
@@ -162,6 +183,12 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
                 healthWeightKg = hc.bodyMetrics.weightKg,
                 healthBodyFatFraction = hc.bodyMetrics.bodyFatFraction
             ),
+            todayTargets = profile.computeTargets(
+                healthWeightKg = hc.bodyMetrics.weightKg,
+                healthBodyFatFraction = hc.bodyMetrics.bodyFatFraction,
+                activeCaloriesToday = hc.todayActivity.activeCalories
+            ),
+            activeCaloriesToday = hc.todayActivity.activeCalories,
             aiSettings = ai,
             generatingWeek = busy.generatingWeek,
             loadingAllInstructions = busy.loadingAllInstructions,
@@ -177,7 +204,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
     )
 
     fun refreshHealthConnect() {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             runCatching { container.healthConnectManager.refresh() }
         }
     }
@@ -195,7 +222,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun toggleSlotEnabled(dateIso: String, slotType: MealSlotType) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             val id = MealPlanSlot.slotId(dateIso, slotType)
             val existing = container.mealPlanRepository.getById(id)
             if (existing != null) {
@@ -215,7 +242,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun disableSlot(slotId: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             container.mealPlanRepository.deleteSlot(slotId)
         }
     }
@@ -230,7 +257,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
         leftoverSourceSlotId: String?,
         createNextDayLunchLeftover: Boolean
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             val id = MealPlanSlot.slotId(dateIso, slotType)
             val existing = container.mealPlanRepository.getById(id)
             val cleanPrompt = userPrompt?.trim()?.takeIf { it.isNotEmpty() }
@@ -295,7 +322,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun applyTemplateToWeek(context: Context, overwriteExisting: Boolean = false) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             val template = container.settingsStore.currentWeeklyPlanTemplate()
             container.mealPlanRepository.applyTemplate(
                 weekStart = weekStartState.value,
@@ -307,7 +334,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun saveCurrentWeekAsTemplate(context: Context) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             val start = weekStartState.value
             val currentSlots = container.mealPlanRepository.getWeek(start)
             val byDate = currentSlots.groupBy { it.dateIso }
@@ -325,7 +352,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun saveTemplate(template: WeeklyPlanTemplate, context: Context) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             container.settingsStore.saveWeeklyPlanTemplate(template)
             transientState.update { it.copy(snackbarMessage = context.getString(R.string.planner_template_saved)) }
         }
@@ -333,24 +360,33 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
 
     fun generateOpenSlots(context: Context, overwriteExisting: Boolean = false) {
         if (transientState.value.generatingWeek) return
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             transientState.update { it.copy(generatingWeek = true, errorMessage = null) }
             try {
-                val count = container.mealPlanAiService.generateWeekMeals(
+                val result = container.mealPlanAiService.generateWeekMeals(
                     weekStart = weekStartState.value,
                     overwriteExisting = overwriteExisting
                 )
+                val incomplete = result.generated < result.requested
                 transientState.update {
                     it.copy(
                         generatingWeek = false,
-                        snackbarMessage = context.getString(R.string.planner_generated_snackbar, count)
+                        snackbarMessage = if (incomplete) null else {
+                            context.getString(R.string.planner_generated_snackbar, result.generated)
+                        },
+                        errorMessage = if (!incomplete) null else {
+                            listOfNotNull(
+                                context.getString(R.string.planner_generated_partial, result.generated, result.requested),
+                                result.error?.userMessage(context)
+                            ).joinToString(" ")
+                        }
                     )
                 }
-            } catch (e: AiError) {
-                transientState.update { it.copy(generatingWeek = false, errorMessage = e.userMessage(context)) }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "AI request failed", e)
                 transientState.update {
-                    it.copy(generatingWeek = false, errorMessage = e.localizedMessage ?: "Planning failed")
+                    it.copy(generatingWeek = false, errorMessage = AiError.messageFor(e, context))
                 }
             }
         }
@@ -358,7 +394,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
 
     fun rerollSlot(context: Context, slot: MealPlanSlot, extraHint: String? = null) {
         if (slot.id in transientState.value.rerollingSlotIds) return
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             transientState.update {
                 it.copy(rerollingSlotIds = it.rerollingSlotIds + slot.id, errorMessage = null)
             }
@@ -369,18 +405,13 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
                     extraHint = extraHint
                 )
                 transientState.update { it.copy(rerollingSlotIds = it.rerollingSlotIds - slot.id) }
-            } catch (e: AiError) {
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "AI request failed", e)
                 transientState.update {
                     it.copy(
                         rerollingSlotIds = it.rerollingSlotIds - slot.id,
-                        errorMessage = e.userMessage(context)
-                    )
-                }
-            } catch (e: Exception) {
-                transientState.update {
-                    it.copy(
-                        rerollingSlotIds = it.rerollingSlotIds - slot.id,
-                        errorMessage = e.localizedMessage ?: "Reroll failed"
+                        errorMessage = AiError.messageFor(e, context)
                     )
                 }
             }
@@ -388,28 +419,29 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun loadInstructionsForSlot(context: Context, slot: MealPlanSlot) {
+        // Leftovers have no meal of their own, the steps belong to the original dish.
+        val source = if (slot.mode == MealSlotMode.LEFTOVER) {
+            ui.value.slots.firstOrNull { it.id == slot.leftoverSourceSlotId } ?: return
+        } else {
+            slot
+        }
         if (slot.id in transientState.value.loadingInstructionSlotIds) return
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             transientState.update {
                 it.copy(loadingInstructionSlotIds = it.loadingInstructionSlotIds + slot.id, errorMessage = null)
             }
             try {
-                container.mealPlanAiService.generateDetailedInstructions(slot)
+                container.mealPlanAiService.generateDetailedInstructions(source)
                 transientState.update {
                     it.copy(loadingInstructionSlotIds = it.loadingInstructionSlotIds - slot.id)
                 }
-            } catch (e: AiError) {
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "AI request failed", e)
                 transientState.update {
                     it.copy(
                         loadingInstructionSlotIds = it.loadingInstructionSlotIds - slot.id,
-                        errorMessage = e.userMessage(context)
-                    )
-                }
-            } catch (e: Exception) {
-                transientState.update {
-                    it.copy(
-                        loadingInstructionSlotIds = it.loadingInstructionSlotIds - slot.id,
-                        errorMessage = e.localizedMessage ?: "Failed to generate instructions"
+                        errorMessage = AiError.messageFor(e, context)
                     )
                 }
             }
@@ -418,7 +450,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
 
     fun loadAllMissingInstructions(context: Context) {
         if (transientState.value.loadingAllInstructions) return
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             transientState.update { it.copy(loadingAllInstructions = true, errorMessage = null) }
             try {
                 val count = container.mealPlanAiService.generateMissingInstructionsForWeek(weekStartState.value)
@@ -428,15 +460,13 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
                         snackbarMessage = context.getString(R.string.planner_steps_loaded_snackbar, count)
                     )
                 }
-            } catch (e: AiError) {
-                transientState.update {
-                    it.copy(loadingAllInstructions = false, errorMessage = e.userMessage(context))
-                }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "AI request failed", e)
                 transientState.update {
                     it.copy(
                         loadingAllInstructions = false,
-                        errorMessage = e.localizedMessage ?: "Failed to load steps"
+                        errorMessage = AiError.messageFor(e, context)
                     )
                 }
             }
@@ -445,7 +475,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
 
     fun toggleFavorite(slot: MealPlanSlot, context: Context) {
         val meal = ui.value.resolveMealForSlot(slot) ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             val existing = ui.value.savedRecipes.firstOrNull {
                 it.id.toString() == meal.savedRecipeId ||
                     it.title.trim().equals(meal.title.trim(), ignoreCase = true)
@@ -456,7 +486,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
                     container.mealPlanRepository.upsertSlot(slot.copy(meal = slot.meal.copy(savedRecipeId = null)))
                 }
             } else {
-                val saved = container.savedRecipeRepository.save(meal.toSavedRecipe(slot.slotType))
+                val saved = container.savedRecipeRepository.save(meal.toSavedRecipe(slot.slotType, slot.servings))
                 if (slot.meal != null) {
                     container.mealPlanRepository.upsertSlot(
                         slot.copy(meal = slot.meal.copy(savedRecipeId = saved.id.toString()))
@@ -466,12 +496,6 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
                     it.copy(snackbarMessage = context.getString(R.string.planner_favorite_saved))
                 }
             }
-        }
-    }
-
-    fun deleteSavedRecipe(id: UUID) {
-        viewModelScope.launch {
-            container.savedRecipeRepository.delete(id)
         }
     }
 
@@ -494,7 +518,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
     fun addConsolidatedToShopping(context: Context, entries: List<ConsolidatedShoppingEntry>) {
         val drafts = entries.filter { it.selected }.map { it.toShoppingItemDraft() }
         if (drafts.isEmpty()) return
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             container.shoppingRepository.addItems(drafts, mergeIfMatching = true)
             transientState.update {
                 it.copy(snackbarMessage = context.getString(R.string.planner_shopping_added_snackbar, drafts.size))
@@ -505,7 +529,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
     fun cookAndLogInFudAi(context: Context, slot: MealPlanSlot, deductPantry: Boolean) {
         val state = ui.value
         val meal = state.resolveMealForSlot(slot) ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             val isLeftover = slot.mode == MealSlotMode.LEFTOVER
             val hasLinkedLeftover = !isLeftover && state.slots.any {
                 it.mode == MealSlotMode.LEFTOVER && it.leftoverSourceSlotId == slot.id
@@ -543,6 +567,9 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
 
+            if (!isLeftover && !slot.cooked) {
+                container.savedRecipeRepository.recordCooked(meal.title, meal.savedRecipeId)
+            }
             container.mealPlanRepository.upsertSlot(
                 slot.copy(
                     cooked = true,
@@ -567,7 +594,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun clearWeek() {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             container.mealPlanRepository.clearWeek(weekStartState.value)
         }
     }
@@ -578,6 +605,10 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearError() {
         transientState.update { it.copy(errorMessage = null) }
+    }
+
+    private companion object {
+        const val TAG = "PantrymonPlanner"
     }
 
     private fun copyToClipboard(context: Context, label: String, text: String) {

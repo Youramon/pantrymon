@@ -74,7 +74,10 @@ import com.youramon.pantrymon.model.MealSlotMode
 import com.youramon.pantrymon.model.MealSlotType
 import com.youramon.pantrymon.model.PlannedMeal
 import com.youramon.pantrymon.ui.components.PillTag
+import com.youramon.pantrymon.ui.components.RecipeExportTarget
+import com.youramon.pantrymon.ui.components.activityLabel
 import com.youramon.pantrymon.ui.components.labelRes
+import com.youramon.pantrymon.ui.components.rememberRecipeExporter
 import com.youramon.pantrymon.ui.theme.PantryColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -86,6 +89,7 @@ import kotlin.math.roundToInt
 @Composable
 fun PlannerScreen(
     container: AppContainer,
+    onOpenRecipes: () -> Unit = {},
     onAskChef: (String) -> Unit
 ) {
     val vm: PlannerViewModel = viewModel(factory = PlannerViewModel.Factory(container))
@@ -96,13 +100,14 @@ fun PlannerScreen(
     val today = remember { LocalDate.now() }
     val isCurrentWeek = ui.weekStart == PlannerUiState.defaultWeekMonday(today)
 
+    val exporter = rememberRecipeExporter()
+
     var showOverflowMenu by remember { mutableStateOf(false) }
     var configTarget by remember { mutableStateOf<Pair<String, MealSlotType>?>(null) }
     var detailSlotId by remember { mutableStateOf<String?>(null) }
     var rerollTargetSlotId by remember { mutableStateOf<String?>(null) }
     var shoppingPreviewEntries by remember { mutableStateOf<List<ConsolidatedShoppingEntry>?>(null) }
     var showTemplateDialog by remember { mutableStateOf(false) }
-    var showFavoritesSheet by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -180,9 +185,18 @@ fun PlannerScreen(
                             text = { Text(stringResource(R.string.planner_menu_favorites, ui.savedRecipes.size)) },
                             onClick = {
                                 showOverflowMenu = false
-                                showFavoritesSheet = true
+                                onOpenRecipes()
                             }
                         )
+                        if (ui.plannedMealCount > 0) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.planner_menu_export_week)) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    exporter.export(RecipeExportTarget.JSON_FILE, ui.exportableRecipes())
+                                }
+                            )
+                        }
                         if (ui.missingInstructionsCount > 0) {
                             DropdownMenuItem(
                                 text = {
@@ -406,6 +420,7 @@ fun PlannerScreen(
                 meal = resolvedMeal,
                 isFavorited = isFav,
                 loadingInstructions = loadingSteps,
+                errorMessage = ui.errorMessage,
                 rerolling = rerolling,
                 onGenerateInstructions = { vm.loadInstructionsForSlot(context, slot) },
                 onToggleFavorite = { vm.toggleFavorite(slot, context) },
@@ -465,15 +480,6 @@ fun PlannerScreen(
         )
     }
 
-    // Saved Favorites Sheet
-    if (showFavoritesSheet) {
-        SavedRecipesSheet(
-            recipes = ui.savedRecipes,
-            onDelete = vm::deleteSavedRecipe,
-            onDismiss = { showFavoritesSheet = false }
-        )
-    }
-
     // Clear Week Confirm Dialog
     if (showClearConfirm) {
         AlertDialog(
@@ -518,7 +524,8 @@ private fun DayPlanCard(
     val weekdayName = date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
     val dateIso = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
     val (plannedKcal, plannedProtein, _) = ui.dailyPlannedTotals(dateIso)
-    val targetKcal = ui.dailyTargets.calories.coerceAtLeast(1)
+    val targets = if (isToday) ui.todayTargets else ui.dailyTargets
+    val targetKcal = targets.calories.coerceAtLeast(1)
     val kcalProgress = (plannedKcal.toFloat() / targetKcal.toFloat()).coerceIn(0f, 1f)
 
     val activeTypes = daySlots.map { it.slotType }.toSet()
@@ -564,14 +571,22 @@ private fun DayPlanCard(
                         text = stringResource(
                             R.string.planner_day_macros_progress,
                             plannedKcal,
-                            ui.dailyTargets.calories,
+                            targets.calories,
                             plannedProtein,
-                            ui.dailyTargets.protein
+                            targets.protein
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            if (isToday && ui.activeCaloriesToday != null) {
+                Text(
+                    text = activityLabel(ui.activeCaloriesToday, targets.activityBonusCalories),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             if (plannedKcal > 0) {

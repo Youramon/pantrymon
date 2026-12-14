@@ -1,5 +1,6 @@
 package com.youramon.pantrymon.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -281,7 +282,10 @@ data class SavedRecipeEntity(
     val fiber: Double?,
     val ingredientsJson: String,
     val instructionsJson: String,
-    val createdAtEpochMs: Long
+    val createdAtEpochMs: Long,
+    @ColumnInfo(defaultValue = "1") val servings: Double = 1.0,
+    @ColumnInfo(defaultValue = "0") val timesCooked: Int = 0,
+    val lastCookedAtEpochMs: Long? = null
 ) {
     fun toModel(): SavedRecipe = SavedRecipe(
         id = UUID.fromString(id),
@@ -300,7 +304,10 @@ data class SavedRecipeEntity(
         instructions = if (instructionsJson.isBlank()) emptyList() else runCatching {
             DbJson.decodeFromString<List<String>>(instructionsJson)
         }.getOrDefault(emptyList()),
-        createdAtEpochMs = createdAtEpochMs
+        createdAtEpochMs = createdAtEpochMs,
+        servings = servings,
+        timesCooked = timesCooked,
+        lastCookedAtEpochMs = lastCookedAtEpochMs
     )
 
     companion object {
@@ -317,7 +324,10 @@ data class SavedRecipeEntity(
             fiber = recipe.fiber,
             ingredientsJson = DbJson.encodeToString(recipe.ingredients),
             instructionsJson = DbJson.encodeToString(recipe.instructions),
-            createdAtEpochMs = recipe.createdAtEpochMs
+            createdAtEpochMs = recipe.createdAtEpochMs,
+            servings = recipe.servings,
+            timesCooked = recipe.timesCooked,
+            lastCookedAtEpochMs = recipe.lastCookedAtEpochMs
         )
     }
 }

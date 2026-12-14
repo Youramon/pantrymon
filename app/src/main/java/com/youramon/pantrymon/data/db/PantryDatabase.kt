@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MealPlanSlotEntity::class,
         SavedRecipeEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class PantryDatabase : RoomDatabase() {
@@ -81,12 +81,21 @@ abstract class PantryDatabase : RoomDatabase() {
             }
         }
 
+        /** Recipe collection: default servings and cooking history. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `saved_recipes` ADD COLUMN `servings` REAL NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `saved_recipes` ADD COLUMN `timesCooked` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `saved_recipes` ADD COLUMN `lastCookedAtEpochMs` INTEGER")
+            }
+        }
+
         fun create(context: Context): PantryDatabase = Room.databaseBuilder(
             context.applicationContext,
             PantryDatabase::class.java,
             DB_NAME
         )
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
     }
 }

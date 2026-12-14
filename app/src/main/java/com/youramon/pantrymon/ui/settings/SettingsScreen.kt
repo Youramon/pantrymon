@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Favorite
@@ -71,7 +72,8 @@ fun SettingsScreen(
     container: AppContainer,
     onOpenNutritionProfile: () -> Unit,
     onOpenCookingPreferences: () -> Unit,
-    onOpenAiSettings: () -> Unit
+    onOpenAiSettings: () -> Unit,
+    onOpenRecipes: () -> Unit
 ) {
     val vm: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory(container))
     val ui by vm.ui.collectAsState()
@@ -194,6 +196,19 @@ fun SettingsScreen(
                                         ),
                                         style = MaterialTheme.typography.bodyMedium
                                     )
+                                    val activityText = when {
+                                        !ui.healthState.hasActivityRead -> stringResource(R.string.settings_hc_activity_missing)
+                                        else -> ui.healthState.todayActivity.activeCalories?.let {
+                                            stringResource(R.string.activity_burned, it.roundToInt())
+                                        }
+                                    }
+                                    activityText?.let {
+                                        Text(
+                                            text = it,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     ui.healthState.bodyMetrics.weightKg?.let { wt ->
                                         Text(
                                             text = stringResource(
@@ -257,6 +272,15 @@ fun SettingsScreen(
 
             item {
                 SettingsNavCard(
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    title = stringResource(R.string.planner_favorites_title),
+                    subtitle = stringResource(R.string.settings_recipes_subtitle),
+                    onClick = onOpenRecipes
+                )
+            }
+
+            item {
+                SettingsNavCard(
                     icon = Icons.Filled.Person,
                     title = stringResource(R.string.settings_nutrition_title),
                     subtitle = stringResource(
@@ -316,6 +340,20 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(stringResource(R.string.settings_language_title), style = MaterialTheme.typography.titleMedium)
+                        AppLanguageChips()
                     }
                 }
             }

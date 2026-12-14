@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Mic
@@ -59,14 +60,19 @@ import com.youramon.pantrymon.AppContainer
 import com.youramon.pantrymon.R
 import com.youramon.pantrymon.integration.rememberSpeechDictationLauncher
 import com.youramon.pantrymon.model.ChefMessage
+import com.youramon.pantrymon.ui.components.MarkdownText
+import com.youramon.pantrymon.ui.components.activityLabel
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChefScreen(
     container: AppContainer,
     initialPrompt: String? = null,
-    onConsumeInitialPrompt: () -> Unit = {}
+    onConsumeInitialPrompt: () -> Unit = {},
+    onOpenRecipes: () -> Unit = {},
+    onOpenRecipe: (UUID) -> Unit = {}
 ) {
     val vm: ChefViewModel = viewModel(factory = ChefViewModel.Factory(container))
     val ui by vm.ui.collectAsState()
@@ -134,6 +140,9 @@ fun ChefScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenRecipes) {
+                        Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = stringResource(R.string.planner_favorites_title))
+                    }
                     IconButton(onClick = vm::refreshHealthConnect) {
                         Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.common_refresh))
                     }
@@ -180,6 +189,12 @@ fun ChefScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
+                    ui.activeCaloriesToday?.let { burned ->
+                        Text(
+                            text = activityLabel(burned, ui.gapSummary.targets.activityBonusCalories),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.chef_pantry_summary, ui.pantryCount, ui.expiringCount),
                         style = MaterialTheme.typography.bodySmall
@@ -230,6 +245,11 @@ fun ChefScreen(
                                 vm.cookAndSendToFudAi(context, msg.id, prop, deduct)
                             },
                             onCopyRecipe = { prop -> vm.copyRecipeText(context, prop) },
+                            isRecipeSaved = { prop -> ui.savedVersionOf(prop) != null },
+                            onSaveRecipe = { prop ->
+                                val saved = ui.savedVersionOf(prop)
+                                if (saved == null) vm.saveRecipe(prop) else onOpenRecipe(saved.id)
+                            },
                             onDismissMeal = { prop -> vm.dismissMealProposal(msg.id, prop) },
                             onConfirmPantry = { prop -> vm.confirmPantryProposal(msg.id, prop) },
                             onDismissPantry = { prop -> vm.dismissPantryProposal(msg.id, prop) },
@@ -296,6 +316,8 @@ private fun ChefMessageItem(
     onAddMissingToShopping: (com.youramon.pantrymon.model.ChefMealProposal) -> Unit,
     onCookAndSendToFudAi: (com.youramon.pantrymon.model.ChefMealProposal, Boolean) -> Unit,
     onCopyRecipe: (com.youramon.pantrymon.model.ChefMealProposal) -> Unit,
+    isRecipeSaved: (com.youramon.pantrymon.model.ChefMealProposal) -> Boolean,
+    onSaveRecipe: (com.youramon.pantrymon.model.ChefMealProposal) -> Unit,
     onDismissMeal: (com.youramon.pantrymon.model.ChefMealProposal) -> Unit,
     onConfirmPantry: (com.youramon.pantrymon.model.ChefPantryProposal) -> Unit,
     onDismissPantry: (com.youramon.pantrymon.model.ChefPantryProposal) -> Unit,
@@ -320,18 +342,22 @@ private fun ChefMessageItem(
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant
                     },
+                    contentColor = if (message.isUser) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     modifier = Modifier.widthIn(max = 320.dp)
                 ) {
-                    Text(
-                        text = message.content,
-                        color = if (message.isUser) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                    if (message.isUser) {
+                        Text(
+                            text = message.content,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    } else {
+                        MarkdownText(message.content, modifier = Modifier.padding(12.dp))
+                    }
                 }
             }
         }
@@ -342,6 +368,8 @@ private fun ChefMessageItem(
                 onAddMissingToShopping = { onAddMissingToShopping(prop) },
                 onCookAndSendToFudAi = { deduct -> onCookAndSendToFudAi(prop, deduct) },
                 onCopyText = { onCopyRecipe(prop) },
+                isSaved = isRecipeSaved(prop),
+                onSave = { onSaveRecipe(prop) },
                 onDismiss = { onDismissMeal(prop) }
             )
         }

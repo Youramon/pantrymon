@@ -35,11 +35,14 @@ import com.youramon.pantrymon.R
 import com.youramon.pantrymon.ui.chef.ChefScreen
 import com.youramon.pantrymon.ui.pantry.PantryScreen
 import com.youramon.pantrymon.ui.planner.PlannerScreen
+import com.youramon.pantrymon.ui.recipes.RecipeDetailScreen
+import com.youramon.pantrymon.ui.recipes.RecipesScreen
 import com.youramon.pantrymon.ui.settings.AiSettingsScreen
 import com.youramon.pantrymon.ui.settings.CookingPreferencesScreen
 import com.youramon.pantrymon.ui.settings.NutritionProfileScreen
 import com.youramon.pantrymon.ui.settings.SettingsScreen
 import com.youramon.pantrymon.ui.shopping.ShoppingScreen
+import java.util.UUID
 
 object Routes {
     const val PANTRY = "pantry"
@@ -50,6 +53,10 @@ object Routes {
     const val SETTINGS_NUTRITION = "settings/nutrition"
     const val SETTINGS_COOKING = "settings/cooking"
     const val SETTINGS_AI = "settings/ai"
+    const val RECIPES = "recipes"
+    const val RECIPE_ID = "recipeId"
+    const val RECIPE_DETAIL = "recipes/{$RECIPE_ID}"
+    fun recipe(id: UUID) = "recipes/$id"
 }
 
 private enum class TopTab(
@@ -141,6 +148,7 @@ fun PantrymonAppShell(container: AppContainer) {
                 composable(Routes.PLANNER) {
                     PlannerScreen(
                         container = container,
+                        onOpenRecipes = { navController.navigate(Routes.RECIPES) },
                         onAskChef = navigateToChefWithPrompt
                     )
                 }
@@ -148,7 +156,9 @@ fun PantrymonAppShell(container: AppContainer) {
                     ChefScreen(
                         container = container,
                         initialPrompt = pendingChefPrompt,
-                        onConsumeInitialPrompt = { pendingChefPrompt = null }
+                        onConsumeInitialPrompt = { pendingChefPrompt = null },
+                        onOpenRecipes = { navController.navigate(Routes.RECIPES) },
+                        onOpenRecipe = { id -> navController.navigate(Routes.recipe(id)) }
                     )
                 }
                 composable(Routes.SETTINGS) {
@@ -156,7 +166,22 @@ fun PantrymonAppShell(container: AppContainer) {
                         container = container,
                         onOpenNutritionProfile = { navController.navigate(Routes.SETTINGS_NUTRITION) },
                         onOpenCookingPreferences = { navController.navigate(Routes.SETTINGS_COOKING) },
-                        onOpenAiSettings = { navController.navigate(Routes.SETTINGS_AI) }
+                        onOpenAiSettings = { navController.navigate(Routes.SETTINGS_AI) },
+                        onOpenRecipes = { navController.navigate(Routes.RECIPES) }
+                    )
+                }
+                composable(Routes.RECIPES) {
+                    RecipesScreen(
+                        container = container,
+                        onOpenRecipe = { id -> navController.navigate(Routes.recipe(id)) },
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+                composable(Routes.RECIPE_DETAIL) { entry ->
+                    RecipeDetailScreen(
+                        container = container,
+                        recipeId = entry.arguments?.getString(Routes.RECIPE_ID).orEmpty(),
+                        onBack = { navController.popBackStack() }
                     )
                 }
                 composable(Routes.SETTINGS_NUTRITION) {

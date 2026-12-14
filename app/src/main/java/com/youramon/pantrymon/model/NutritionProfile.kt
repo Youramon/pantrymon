@@ -44,6 +44,7 @@ data class NutritionProfile(
     val bodyFatPercentage: Double? = null,
     val useBodyFatForBmr: Boolean = true,
     val useHealthConnectWeight: Boolean = true,
+    val useActivityCalories: Boolean = true,
     val activityLevel: ActivityLevel = ActivityLevel.MODERATE,
     val goal: WeightGoal = WeightGoal.MAINTAIN,
     val customCalories: Int? = null,
@@ -56,7 +57,8 @@ data class NutritionProfile(
 ) {
     fun computeTargets(
         healthWeightKg: Double? = null,
-        healthBodyFatFraction: Double? = null
+        healthBodyFatFraction: Double? = null,
+        activeCaloriesToday: Double? = null
     ): DailyNutritionTargets {
         val effectiveWeightKg = if (useHealthConnectWeight && healthWeightKg != null && healthWeightKg > 20.0) {
             healthWeightKg
@@ -94,19 +96,42 @@ data class NutritionProfile(
             formulaCarbs
         }
 
+        val activityBonus = if (useActivityCalories) extraActivityCalories(activeCaloriesToday, bmr, tdee) else 0
+
         return DailyNutritionTargets(
             effectiveWeightKg = effectiveWeightKg,
             effectiveBodyFatFraction = effectiveBodyFat,
             usedKatchMcArdle = usedKatchMcArdle,
             bmr = bmr.roundToInt(),
             tdee = tdee.roundToInt(),
-            calories = effectiveCalories,
+            calories = effectiveCalories + activityBonus,
             protein = effectiveProtein,
-            carbs = effectiveCarbs,
-            fat = effectiveFat,
+            // Extra energy from exercise is mostly replaced as carbs; protein already scales with body weight.
+            carbs = effectiveCarbs + (activityBonus * 0.75 / 4.0).roundToInt(),
+            fat = effectiveFat + (activityBonus * 0.25 / 9.0).roundToInt(),
             fiber = fiberGoalGrams.coerceAtLeast(0.0),
-            sodiumLimitMg = sodiumLimitMg.coerceAtLeast(0.0)
+            sodiumLimitMg = sodiumLimitMg.coerceAtLeast(0.0),
+            activityBonusCalories = activityBonus
         )
+    }
+
+    /** What the AI may know about today's activity: nothing if the user turned the setting off. */
+    fun visibleActivity(activity: DailyActivitySummary): DailyActivitySummary =
+        if (useActivityCalories) activity else DailyActivitySummary()
+
+    /**
+     * Active calories beyond what the activity level already covers. The TDEE consists of BMR, about
+     * 10 % for digesting food, and the expected activity, so only the surplus may raise the target.
+     */
+    private fun extraActivityCalories(activeCalories: Double?, bmr: Double, tdee: Double): Int {
+        val burned = activeCalories?.takeIf { it.isFinite() && it > 0.0 } ?: return 0
+        val alreadyIncluded = max(0.0, tdee * 0.9 - bmr)
+        return (burned - alreadyIncluded).coerceIn(0.0, MAX_ACTIVITY_BONUS).roundToInt()
+    }
+
+    companion object {
+        /** Guards against broken tracker data. */
+        private const val MAX_ACTIVITY_BONUS = 3_000.0
     }
 }
 
@@ -121,8 +146,53 @@ data class DailyNutritionTargets(
     val carbs: Int,
     val fat: Int,
     val fiber: Double,
-    val sodiumLimitMg: Double
+    val sodiumLimitMg: Double,
+    /** Already contained in [calories]: extra energy for today's exercise. */
+    val activityBonusCalories: Int = 0
 )
+
+data class ExerciseSummary(
+    val name: String,
+    val minutes: Int
+)
+
+/** Today's activity from Health Connect; [activeCalories] is null when nothing was recorded or shared. */
+data class DailyActivitySummary(
+    val activeCalories: Double? = null,
+    val exercises: List<ExerciseSummary> = emptyList()
+) {
+    val hasData: Boolean
+        get() = activeCalories != null || exercises.isNotEmpty()
+
+    /** One line for AI prompts, or null without data. */
+    fun promptSummary(): String? {
+        if (!hasData) return null
+        val burned = activeCalories?.let { "~${it.roundToInt()} active kcal burned" }
+        val sessions = exercises.takeIf { it.isNotEmpty() }
+            ?.joinToString(", ", prefix = "workouts: ") { "${it.name} ${it.minutes} min" }
+        return listOfNotNull(burned, sessions).joinToString("; ")
+    }
+
+    companion object {
+        /**
+         * Trackers either write active calories or only the total (including the resting share) of a workout.
+         * Taking the larger of both avoids counting a workout twice.
+         */
+        fun estimateActiveCalories(
+            activeCalories: Double?,
+            workoutTotalCalories: Double?,
+            workoutMinutes: Int,
+            weightKg: Double?
+        ): Double? {
+            // Resting metabolism is 1 kcal per kg and hour by definition (1 MET).
+            val resting = (weightKg ?: 75.0) * workoutMinutes / 60.0
+            val workoutActive = workoutTotalCalories?.minus(resting)
+            return listOfNotNull(activeCalories, workoutActive)
+                .filter { it.isFinite() && it > 0.0 }
+                .maxOrNull()
+        }
+    }
+}
 
 data class BodyMetricsSnapshot(
     val weightKg: Double? = null,

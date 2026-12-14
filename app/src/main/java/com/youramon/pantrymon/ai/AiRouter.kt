@@ -48,13 +48,15 @@ class AiRouter(
     suspend fun completeText(
         systemPrompt: String?,
         userPrompt: String,
-        jsonOutput: Boolean = false
+        jsonOutput: Boolean = false,
+        minTimeoutSeconds: Int = 0
     ): String {
         val resp = chatTurn(
             systemPrompt = systemPrompt,
             turns = listOf(AiChatTurn.UserTurn(text = userPrompt)),
             tools = emptyList(),
-            jsonOutput = jsonOutput
+            jsonOutput = jsonOutput,
+            minTimeoutSeconds = minTimeoutSeconds
         )
         return resp.text ?: throw AiError.InvalidResponse
     }
@@ -79,7 +81,8 @@ class AiRouter(
         systemPrompt: String?,
         turns: List<AiChatTurn>,
         tools: List<AiToolDefinition> = emptyList(),
-        jsonOutput: Boolean = false
+        jsonOutput: Boolean = false,
+        minTimeoutSeconds: Int = 0
     ): AiResponse = withContext(Dispatchers.IO) {
         val settings = settingsStore.currentAiSettings()
         val provider = settings.provider
@@ -89,7 +92,7 @@ class AiRouter(
         }
         val model = settings.effectiveModel()
         val baseUrl = settings.effectiveBaseUrl()
-        val timeoutSec = settings.requestTimeoutSeconds.coerceIn(15, 180).toLong()
+        val timeoutSec = maxOf(settings.requestTimeoutSeconds, minTimeoutSeconds).coerceIn(15, 180).toLong()
         val client = baseClient.newBuilder()
             .readTimeout(timeoutSec, TimeUnit.SECONDS)
             .build()

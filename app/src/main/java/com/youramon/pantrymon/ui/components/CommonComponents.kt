@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,6 +23,7 @@ import com.youramon.pantrymon.model.MealSlotType
 import com.youramon.pantrymon.model.PantryCategory
 import com.youramon.pantrymon.model.PantryLocation
 import com.youramon.pantrymon.model.RecipeDetailLevel
+import kotlin.math.roundToInt
 
 @get:StringRes
 val MealSlotType.labelRes: Int
@@ -76,6 +78,13 @@ val RecipeDetailLevel.subtitleRes: Int
         RecipeDetailLevel.STANDARD -> R.string.cooking_detail_standard_desc
         RecipeDetailLevel.DETAILED -> R.string.cooking_detail_detailed_desc
     }
+
+@Composable
+fun activityLabel(activeCalories: Double, bonusCalories: Int): String = if (bonusCalories > 0) {
+    stringResource(R.string.activity_burned_with_bonus, activeCalories.roundToInt(), bonusCalories)
+} else {
+    stringResource(R.string.activity_burned, activeCalories.roundToInt())
+}
 
 @Composable
 fun PillTag(

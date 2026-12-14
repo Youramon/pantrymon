@@ -252,6 +252,25 @@ fun NutritionProfileScreen(
                             )
                         }
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.nutrition_use_activity), fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = stringResource(R.string.nutrition_use_activity_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = draft.useActivityCalories,
+                                onCheckedChange = { draft = draft.copy(useActivityCalories = it) }
+                            )
+                        }
+
                         Text(stringResource(R.string.nutrition_activity_title), fontWeight = FontWeight.Medium)
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -329,7 +348,7 @@ fun NutritionProfileScreen(
                                     customProText = raw
                                     draft = draft.copy(customProtein = raw.trim().toIntOrNull())
                                 },
-                                label = { Text("Protein (g)") },
+                                label = { Text(stringResource(R.string.macro_protein_g)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -342,7 +361,7 @@ fun NutritionProfileScreen(
                                     customCarbText = raw
                                     draft = draft.copy(customCarbs = raw.trim().toIntOrNull())
                                 },
-                                label = { Text("Carbs (g)") },
+                                label = { Text(stringResource(R.string.macro_carbs_g)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -353,7 +372,7 @@ fun NutritionProfileScreen(
                                     customFatText = raw
                                     draft = draft.copy(customFat = raw.trim().toIntOrNull())
                                 },
-                                label = { Text("Fat (g)") },
+                                label = { Text(stringResource(R.string.macro_fat_g)) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)

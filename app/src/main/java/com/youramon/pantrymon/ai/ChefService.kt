@@ -32,13 +32,15 @@ class ChefService(
         val shoppingItems = shoppingRepository.snapshot()
         val targets = profile.computeTargets(
             healthWeightKg = hcState.bodyMetrics.weightKg,
-            healthBodyFatFraction = hcState.bodyMetrics.bodyFatFraction
+            healthBodyFatFraction = hcState.bodyMetrics.bodyFatFraction,
+            activeCaloriesToday = hcState.todayActivity.activeCalories
         )
 
         val systemPrompt = ChefContext.buildSystemPrompt(
             profile = profile,
             targets = targets,
             consumedToday = hcState.todaySummary,
+            activityToday = profile.visibleActivity(hcState.todayActivity),
             pantryItems = pantryItems,
             shoppingItems = shoppingItems,
             cookingPreferences = cookingPrefs
@@ -76,6 +78,7 @@ class ChefService(
             shoppingItems = shoppingItems,
             targets = targets,
             consumedToday = hcState.todaySummary,
+            activityToday = profile.visibleActivity(hcState.todayActivity),
             collector = collector
         )
 

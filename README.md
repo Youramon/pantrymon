@@ -3,10 +3,16 @@
 Local-first Android companion app for **Pantry Inventory**, **Shopping List**, **Meal Planner**, and **AI Chef** recommendations — designed to pair with [Fud AI](https://github.com/Youramon/foodramon-ai).
 
 ## How it pairs with Fud AI (100% local on-device)
-1. **Reads today's logged nutrition & body metrics** from **Android Health Connect** (`NutritionRecord`, `WeightRecord`, `BodyFatRecord`).
+1. **Reads today's logged nutrition & body metrics** from **Android Health Connect** (`NutritionRecord`, `WeightRecord`, `BodyFatRecord`, burned calories, and workouts).
 2. **Computes daily targets & remaining macro/micro gaps** using your local profile (Mifflin-St Jeor / Katch-McArdle) or custom overrides.
 3. **Suggests meals & manages pantry + shopping list** via your own API keys (**BYOK**: Google Gemini, OpenAI / OpenRouter / custom OpenAI-compatible, Anthropic Claude).
 4. **Hands cooked recipes back to Fud AI** via `fudai://add-meal?d=...` (opens Fud AI's confirmation import sheet) or rich plain-text copy fallback.
+
+## Recipes
+- **My recipes** (Settings, AI Chef, or planner menu): save suggestions, search them, scale servings, cook them with pantry deduction, put missing ingredients on the shopping list, and see how often you cooked them.
+- **Export** any recipe as schema.org/Recipe JSON, or open it directly in [OpenCook](https://github.com/oliexdev/openCook).
+
+The app is available in English and German (Settings → Language).
 
 ## Building
 

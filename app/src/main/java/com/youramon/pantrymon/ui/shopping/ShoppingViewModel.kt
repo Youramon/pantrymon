@@ -1,19 +1,23 @@
 package com.youramon.pantrymon.ui.shopping
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.youramon.pantrymon.AppContainer
 import com.youramon.pantrymon.R
+import com.youramon.pantrymon.ai.AiError
 import com.youramon.pantrymon.model.PantryCategory
 import com.youramon.pantrymon.model.ShoppingItem
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class ShoppingUiState(
@@ -42,22 +46,27 @@ class ShoppingViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         container.shoppingRepository.items
-            .onEach { list -> _ui.value = _ui.value.copy(items = list) }
+            .onEach { list -> _ui.update { it.copy(items = list) } }
             .launchIn(viewModelScope)
     }
 
+    private val errorHandler = CoroutineExceptionHandler { _, e ->
+        Log.e("PantrymonShopping", "Shopping action failed", e)
+        _ui.update { it.copy(error = AiError.messageFor(e, container.localizedContext)) }
+    }
+
     fun dismissError() {
-        _ui.value = _ui.value.copy(error = null, errorRes = null)
+        _ui.update { it.copy(error = null, errorRes = null) }
     }
 
     fun consumeMovedEvent() {
-        _ui.value = _ui.value.copy(movedCountEvent = null)
+        _ui.update { it.copy(movedCountEvent = null) }
     }
 
     fun addQuickManual(rawName: String) {
         val trimmed = rawName.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             container.shoppingRepository.addItem(ShoppingItem(name = trimmed))
         }
     }
@@ -65,33 +74,33 @@ class ShoppingViewModel(private val container: AppContainer) : ViewModel() {
     fun parseWithAi(input: String) {
         val trimmed = input.trim()
         if (trimmed.isEmpty() || _ui.value.busy) return
-        viewModelScope.launch {
-            _ui.value = _ui.value.copy(busy = true, error = null, errorRes = null)
+        viewModelScope.launch(errorHandler) {
+            _ui.update { it.copy(busy = true, error = null, errorRes = null) }
             try {
                 val drafts = container.parseShoppingText(trimmed)
                 container.shoppingRepository.addItems(drafts, mergeIfMatching = true)
-                _ui.value = _ui.value.copy(busy = false)
+                _ui.update { it.copy(busy = false) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IllegalStateException) {
-                _ui.value = _ui.value.copy(
+                _ui.update { it.copy(
                     busy = false,
                     error = e.message,
                     errorRes = if (e.message.isNullOrBlank()) R.string.shopping_parse_failed else null
-                )
+                ) }
             } catch (e: Throwable) {
                 ensureActive()
-                _ui.value = _ui.value.copy(
+                _ui.update { it.copy(
                     busy = false,
                     error = e.localizedMessage,
                     errorRes = if (e.localizedMessage.isNullOrBlank()) R.string.shopping_parse_failed else null
-                )
+                ) }
             }
         }
     }
 
     fun saveItem(item: ShoppingItem, isNew: Boolean) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             if (isNew) {
                 container.shoppingRepository.addItem(item, mergeIfMatching = true)
             } else {
@@ -101,28 +110,28 @@ class ShoppingViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun toggleChecked(item: ShoppingItem) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             container.shoppingRepository.toggleChecked(item.id)
         }
     }
 
     fun deleteItem(item: ShoppingItem) {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             container.shoppingRepository.deleteItem(item.id)
         }
     }
 
     fun clearChecked() {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             container.shoppingRepository.clearChecked()
         }
     }
 
     fun moveCheckedToPantry() {
-        viewModelScope.launch {
+        viewModelScope.launch(errorHandler) {
             val moved = container.shoppingRepository.moveCheckedToPantry(container.pantryRepository)
             if (moved > 0) {
-                _ui.value = _ui.value.copy(movedCountEvent = moved)
+                _ui.update { it.copy(movedCountEvent = moved) }
             }
         }
     }

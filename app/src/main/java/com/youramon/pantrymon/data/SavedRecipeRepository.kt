@@ -82,7 +82,9 @@ class SavedRecipeRepository(
             title = cleanTitle,
             summary = recipe.summary.trim(),
             instructions = if (recipe.instructions.isNotEmpty()) recipe.instructions else existing?.instructions.orEmpty(),
-            createdAtEpochMs = existing?.createdAtEpochMs ?: clock.instant().toEpochMilli()
+            createdAtEpochMs = existing?.createdAtEpochMs ?: clock.instant().toEpochMilli(),
+            timesCooked = existing?.timesCooked ?: recipe.timesCooked,
+            lastCookedAtEpochMs = existing?.lastCookedAtEpochMs ?: recipe.lastCookedAtEpochMs
         )
         source.upsert(toSave)
         return toSave
@@ -92,6 +94,17 @@ class SavedRecipeRepository(
         if (instructions.isEmpty()) return
         val existing = source.getById(id) ?: return
         source.upsert(existing.copy(instructions = instructions))
+    }
+
+    /** Counts a cooked dish if it is in the collection, no matter from which screen it was cooked. */
+    suspend fun recordCooked(title: String, id: String? = null) {
+        val recipes = source.getAll()
+        val recipe = recipes.firstOrNull { it.id.toString() == id }
+            ?: recipes.firstOrNull { it.title.trim().equals(title.trim(), ignoreCase = true) }
+            ?: return
+        source.upsert(
+            recipe.copy(timesCooked = recipe.timesCooked + 1, lastCookedAtEpochMs = clock.instant().toEpochMilli())
+        )
     }
 
     suspend fun delete(id: UUID) {

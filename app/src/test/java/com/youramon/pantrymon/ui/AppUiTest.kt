@@ -1,0 +1,186 @@
+package com.youramon.pantrymon.ui
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.inspector.WindowInspector
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.core.os.LocaleListCompat
+import androidx.test.core.app.ApplicationProvider
+import com.youramon.pantrymon.AppContainer
+import com.youramon.pantrymon.FakeAndroidKeyStore
+import com.youramon.pantrymon.MainActivity
+import com.youramon.pantrymon.PantrymonApp
+import com.youramon.pantrymon.model.ChefIngredientUsage
+import com.youramon.pantrymon.model.ChefMealProposal
+import com.youramon.pantrymon.model.ChefMessage
+import com.youramon.pantrymon.model.MealPlanSlot
+import com.youramon.pantrymon.model.MealSlotType
+import com.youramon.pantrymon.model.PantryItemDraft
+import com.youramon.pantrymon.model.PlannedIngredient
+import com.youramon.pantrymon.model.PlannedMeal
+import com.youramon.pantrymon.ui.planner.PlannerUiState
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Runs the real MainActivity on a German device. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [30, 35], qualifiers = "de-w400dp-h850dp-xxhdpi", application = PantrymonApp::class)
+class AppUiTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val container: AppContainer
+        get() = ApplicationProvider.getApplicationContext<PantrymonApp>().container
+
+    /** AppCompat keeps the language in a static field, which would leak into the next test. */
+    @After fun resetLanguage() = rule.runOnUiThread {
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+    }
+
+    private fun waitForText(text: String, substring: Boolean = false) = rule.waitUntil(10_000) {
+        rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun screenshot(name: String) {
+        val dir = System.getenv("SCREENSHOT_DIR") ?: return
+        rule.waitForIdle()
+        // captureToImage() waits for a hardware frame that never comes under Robolectric.
+        val image = rule.runOnUiThread {
+            val view = WindowInspector.getGlobalWindowViews().last { it.width > 0 }
+            Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        }
+        File(dir, "$name-${android.os.Build.VERSION.SDK_INT}.png").outputStream().use {
+            image.compress(Bitmap.CompressFormat.PNG, 90, it)
+        }
+    }
+
+    // Android 13+ switches the language itself, which Robolectric does not simulate.
+    @Config(sdk = [30])
+    @Test fun languageCanBeSwitchedInSettings() {
+        rule.onAllNodesWithText("Einstellungen").onFirst().performClick()
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("English"))
+        screenshot("settings-de")
+        rule.onNodeWithText("English").performClick()
+        waitForText("Settings")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Language"))
+        assertEquals("en", java.util.Locale.getDefault().language)
+        screenshot("settings-en")
+    }
+
+    @Test fun plannedMealOpensInOpenCook() {
+        val date = PlannerUiState.defaultWeekMonday().toString()
+        runBlocking {
+            container.mealPlanRepository.upsertSlot(
+                MealPlanSlot(
+                    id = MealPlanSlot.slotId(date, MealSlotType.LUNCH), dateIso = date, slotType = MealSlotType.LUNCH,
+                    meal = PlannedMeal(
+                        title = "Linsen-Bolognese", summary = "Viel **Protein**.", prepTimeMinutes = 30, calories = 640,
+                        protein = 34.0, carbs = 88.0, fat = 14.0, fiber = 19.0,
+                        ingredients = listOf(PlannedIngredient("Linsen", 80.0, "g"), PlannedIngredient("Pasta", 90.0, "g")),
+                        instructions = listOf("Linsen **20 Minuten** kochen.", "Mit Pasta servieren.")
+                    )
+                )
+            )
+        }
+        rule.onAllNodesWithText("Planer").onFirst().performClick()
+        waitForText("Linsen-Bolognese")
+        rule.onAllNodesWithText("Linsen-Bolognese").onFirst().performClick()
+        waitForText("Exportieren")
+        screenshot("meal")
+        rule.onNodeWithText("Exportieren").performScrollTo().performClick()
+        waitForText("In OpenCook öffnen")
+        rule.onNodeWithText("In OpenCook öffnen").performClick()
+
+        var started: Intent? = null
+        rule.waitUntil(10_000) {
+            started = shadowOf(rule.activity.application).nextStartedActivity ?: started
+            started != null
+        }
+        assertEquals("com.food.opencook", started!!.`package`)
+        assertEquals("text/plain", started!!.type)
+        val connection = URL(started!!.getStringExtra(Intent.EXTRA_TEXT)).openConnection() as HttpURLConnection
+        val page = connection.inputStream.use { it.readBytes() }.decodeToString()
+        assertTrue(page, "Linsen-Bolognese" in page && "Linsen 20 Minuten kochen." in page)
+    }
+
+    @Test fun chatRecipeIsSavedCookedAndRestocked() {
+        runBlocking {
+            container.pantryRepository.addItems(listOf(PantryItemDraft(name = "Reis", quantity = 500.0, unit = "g")))
+            container.chefRepository.append(
+                ChefMessage(
+                    isUser = false,
+                    content = "### Idee\n\n**Viel Protein**, wenig Aufwand:\n\n- schnell\n- günstig",
+                    mealProposals = listOf(
+                        ChefMealProposal(
+                            name = "Curry-Reis", servings = 2.0, calories = 1200, protein = 80.0, carbs = 140.0, fat = 30.0,
+                            pantryIngredients = listOf(ChefIngredientUsage("Reis", 200.0, "g")),
+                            missingIngredients = listOf(ChefIngredientUsage("Kokosmilch", 1.0, "cans")),
+                            instructions = listOf("Reis **kochen**.", "Servieren.")
+                        )
+                    )
+                )
+            )
+        }
+        rule.onAllNodesWithText("Koch-KI").onFirst().performClick()
+        waitForText("Curry-Reis")
+        screenshot("chat")
+        rule.onNodeWithText("Speichern").performScrollTo().performClick()
+        waitForText("Gespeichert")
+        screenshot("chat-saved")
+
+        rule.onAllNodesWithText("Einstellungen").onFirst().performClick()
+        rule.onNodeWithText("Meine Rezepte").performClick()
+        waitForText("Noch nicht gekocht")
+        screenshot("recipes")
+        rule.onNodeWithText("Curry-Reis").performClick()
+        waitForText("Portionen: 2")
+        waitForText("Es fehlt: Kokosmilch")
+        screenshot("recipe")
+        rule.onNodeWithText("Fehlendes auf die Einkaufsliste (1)").performScrollTo().performClick()
+        rule.onNodeWithText("Jetzt kochen").performScrollTo().performClick()
+        waitForText("1× gekocht", substring = true)
+        rule.waitUntil(5_000) { runBlocking { container.pantryRepository.snapshot().single().quantity == 300.0 } }
+
+        rule.onNodeWithContentDescription("Zurück").performClick()
+        rule.onNodeWithContentDescription("Zurück").performClick()
+        rule.onAllNodesWithText("Einkauf").onFirst().performClick()
+        waitForText("Kokosmilch")
+        rule.onNode(isToggleable()).performClick()
+        waitForText("1 Abgehakte in Vorrat übernehmen")
+        assertEquals(setOf("Reis"), pantryNames())
+        screenshot("shopping")
+        rule.onNodeWithText("1 Abgehakte in Vorrat übernehmen").performClick()
+        waitForText("1 Artikel in den Vorrat übernommen")
+        assertEquals(setOf("Reis", "Kokosmilch"), pantryNames())
+    }
+
+    private fun pantryNames() = runBlocking { container.pantryRepository.snapshot().map { it.name }.toSet() }
+
+    companion object {
+        @JvmStatic @BeforeClass fun keyStore() = FakeAndroidKeyStore.install()
+    }
+}

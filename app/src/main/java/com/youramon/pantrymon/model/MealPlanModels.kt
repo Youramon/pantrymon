@@ -86,8 +86,10 @@ data class PlannedIngredient(
         )
     }
 
-    private companion object {
-        fun roundClean(v: Double): Double = round(v * 100.0) / 100.0
+    // Must not be private: the generated serializer() lives here and is called from other classes.
+    // Hiding it compiles fine but fails at runtime with an IllegalAccessError.
+    companion object {
+        private fun roundClean(v: Double): Double = round(v * 100.0) / 100.0
     }
 }
 
@@ -130,7 +132,7 @@ data class PlannedMeal(
         )
     }
 
-    fun toSavedRecipe(preferredSlotType: MealSlotType): SavedRecipe = SavedRecipe(
+    fun toSavedRecipe(preferredSlotType: MealSlotType, servings: Double = 1.0): SavedRecipe = SavedRecipe(
         id = savedRecipeId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: UUID.randomUUID(),
         title = title,
         summary = summary,
@@ -142,11 +144,13 @@ data class PlannedMeal(
         fat = fat,
         fiber = fiber,
         ingredients = ingredients,
-        instructions = instructions
+        instructions = instructions,
+        servings = servings
     )
 
-    private companion object {
-        fun round1(v: Double): Double = (round(v * 10.0) / 10.0).coerceAtLeast(0.0)
+    // Must not be private, see PlannedIngredient.
+    companion object {
+        private fun round1(v: Double): Double = (round(v * 10.0) / 10.0).coerceAtLeast(0.0)
     }
 }
 
@@ -171,6 +175,7 @@ data class MealPlanSlot(
     }
 }
 
+/** A recipe of the user's collection. Nutrition and ingredients are per serving. */
 @Serializable
 data class SavedRecipe(
     @Serializable(with = UuidSerializer::class)
@@ -186,7 +191,11 @@ data class SavedRecipe(
     val fiber: Double? = null,
     val ingredients: List<PlannedIngredient> = emptyList(),
     val instructions: List<String> = emptyList(),
-    val createdAtEpochMs: Long = Instant.now().toEpochMilli()
+    val createdAtEpochMs: Long = Instant.now().toEpochMilli(),
+    /** How many servings to suggest when cooking. */
+    val servings: Double = 1.0,
+    val timesCooked: Int = 0,
+    val lastCookedAtEpochMs: Long? = null
 ) {
     fun toPlannedMeal(): PlannedMeal = PlannedMeal(
         title = title,
@@ -201,6 +210,38 @@ data class SavedRecipe(
         instructions = instructions,
         savedRecipeId = id.toString()
     )
+
+    fun toChefMealProposal(servings: Double = this.servings): ChefMealProposal =
+        toPlannedMeal().toChefMealProposal(preferredSlotType, servings)
+
+    companion object {
+        /** A chat recipe lists totals for all its servings. */
+        fun fromProposal(proposal: ChefMealProposal): SavedRecipe {
+            val servings = proposal.servings.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+            return SavedRecipe(
+                title = proposal.name,
+                summary = proposal.whyItFits.orEmpty(),
+                preferredSlotType = MealSlotType.entries.firstOrNull { it.mealTypeHint == proposal.mealType }
+                    ?: MealSlotType.DINNER,
+                prepTimeMinutes = proposal.prepTimeMinutes,
+                calories = (proposal.calories / servings).roundToInt(),
+                protein = proposal.protein / servings,
+                carbs = proposal.carbs / servings,
+                fat = proposal.fat / servings,
+                fiber = proposal.fiber?.div(servings),
+                ingredients = (proposal.pantryIngredients + proposal.missingIngredients).map {
+                    PlannedIngredient(
+                        name = it.name,
+                        amount = it.amount?.div(servings),
+                        unit = it.unit,
+                        grams = it.grams?.div(servings)
+                    )
+                },
+                instructions = proposal.instructions,
+                servings = servings
+            )
+        }
+    }
 }
 
 @Serializable

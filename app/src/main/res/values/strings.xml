@@ -8,7 +8,7 @@
     <string name="nav_settings">Settings</string>
 
     <string name="health_rationale_title">Health Connect Access</string>
-    <string name="health_rationale_body">Pantrymon AI only reads your today\'s nutrition logs, body weight, and optional body fat percentage locally from Health Connect so it can compute remaining macro/micronutrient targets and recommend meals that fit your day. Data never leaves your device except to the AI provider you configure.</string>
+    <string name="health_rationale_body">Pantrymon AI only reads today\'s nutrition logs, burned calories, and workouts, plus body weight and optional body fat percentage locally from Health Connect so it can compute remaining macro/micronutrient targets and recommend meals that fit your day. Data never leaves your device except to the AI provider you configure.</string>
 
     <string name="common_close">Close</string>
     <string name="common_cancel">Cancel</string>
@@ -160,7 +160,7 @@
     <string name="settings_hc_title">Health Connect (Fud AI Sync)</string>
     <string name="settings_hc_connected">Connected</string>
     <string name="settings_hc_not_connected">Not connected</string>
-    <string name="settings_hc_subtitle">Connect to read today\'s logged meals, weight, and body fat from Fud AI locally.</string>
+    <string name="settings_hc_subtitle">Connect to read today\'s logged meals, burned calories, weight, and body fat locally.</string>
     <string name="settings_hc_today_preview">Today: %1$d kcal · %2$dg P · %3$dg C · %4$dg F (%5$d entries)</string>
     <string name="settings_hc_weight_preview">Latest weight: %1$s kg</string>
     <string name="settings_hc_connect">Connect Health Connect</string>
@@ -263,7 +263,7 @@
     <string name="planner_menu_save_template">Save week as template</string>
     <string name="planner_menu_edit_template">Edit weekly template</string>
     <string name="planner_menu_load_all_steps">Load all cooking steps (%1$d)</string>
-    <string name="planner_menu_favorites">Saved favorites (%1$d)</string>
+    <string name="planner_menu_favorites">My recipes (%1$d)</string>
     <string name="planner_menu_clear_week">Clear week</string>
     <string name="planner_generate_open">Generate (%1$d)</string>
     <string name="planner_generate_all">Re-plan AI slots</string>
@@ -276,7 +276,7 @@
     <string name="planner_slot_dinner">Dinner</string>
     <string name="planner_slot_snack">Snack</string>
     <string name="planner_mode_ai">AI Suggest</string>
-    <string name="planner_mode_fixed">Own / Favorite</string>
+    <string name="planner_mode_fixed">Own / saved</string>
     <string name="planner_mode_leftover">Leftovers</string>
     <string name="planner_servings_label">Servings</string>
     <string name="planner_servings_badge">%1$sx</string>
@@ -301,14 +301,14 @@
     <string name="planner_reroll">Reroll</string>
     <string name="planner_reroll_dialog_title">Reroll %1$s</string>
     <string name="planner_reroll_hint_placeholder">Optional request (e.g. \"vegetarian\", \"pasta\")</string>
-    <string name="planner_favorite_add">Save favorite</string>
-    <string name="planner_favorite_saved">Saved favorite</string>
+    <string name="planner_favorite_add">Save to My recipes</string>
+    <string name="planner_favorite_saved">Saved to My recipes</string>
     <string name="planner_adjust_in_chef">Adjust in AI Chef</string>
     <string name="planner_log_leftover_fudai">Log leftovers in Fud AI</string>
     <string name="planner_cooked_badge">Cooked</string>
-    <string name="planner_pick_favorite">Pick a saved favorite:</string>
-    <string name="planner_no_favorites">No saved favorites yet. Star any planned dish to reuse it here.</string>
-    <string name="planner_favorites_title">Saved Favorite Recipes</string>
+    <string name="planner_pick_favorite">Pick a saved recipe:</string>
+    <string name="planner_no_favorites">No recipes saved yet. Tap “Save” on a recipe in the AI Chef or ★ on a planned dish.</string>
+    <string name="planner_favorites_title">My recipes</string>
     <string name="planner_shopping_preview_title">Consolidated Shopping List</string>
     <string name="planner_shopping_preview_empty">No un-cooked planned meals with ingredients in this week.</string>
     <string name="planner_shopping_covered_badge">In pantry</string>
@@ -325,4 +325,48 @@
     <string name="planner_leftover_logged_snackbar">Leftover portion sent to Fud AI</string>
     <string name="planner_adjust_chef_prompt">Adjust my planned %1$s (%2$s): \"%3$s\" (%4$d kcal, ingredients: %5$s). Please suggest an adaptation.</string>
     <string name="planner_clear_week_confirm">Remove all slots from this week?</string>
+
+    <string name="error_unexpected">Something unexpected went wrong: %1$s</string>
+    <string name="planner_generated_partial">%1$d of %2$d meals planned. Tap “Generate plan” again for the rest.</string>
+    <string name="activity_burned">Burned through activity today: %1$d kcal</string>
+    <string name="activity_burned_with_bonus">Burned through activity today: %1$d kcal (daily target +%2$d kcal)</string>
+    <string name="settings_hc_activity_missing">Burned calories are not shared yet. Tap “Permissions” to allow them.</string>
+    <string name="nutrition_use_activity">Account for today’s exercise</string>
+    <string name="nutrition_use_activity_hint">Raises today’s calorie target when Health Connect reports more burned calories than your activity level already covers.</string>
+
+    <string name="recipe_export">Export</string>
+    <string name="recipe_export_opencook">Open in OpenCook</string>
+    <string name="recipe_export_json">Save as JSON file</string>
+    <string name="recipe_export_saved">Recipe file saved</string>
+    <string name="recipe_export_failed">The recipe could not be exported.</string>
+    <string name="recipe_export_opencook_missing">OpenCook is not installed. You can save the recipe as a JSON file instead.</string>
+    <string name="planner_menu_export_week">Export week’s recipes (JSON)</string>
+
+    <string name="settings_language_title">Language</string>
+    <string name="chef_pref_avoid">Avoid: %1$s</string>
+    <string name="macro_protein_g">Protein (g)</string>
+    <string name="macro_carbs_g">Carbs (g)</string>
+    <string name="macro_fat_g">Fat (g)</string>
+
+    <string name="common_back">Back</string>
+    <string name="recipe_save">Save</string>
+    <string name="recipe_saved">Saved</string>
+    <string name="settings_recipes_subtitle">View, cook, and export saved recipes</string>
+    <string name="recipes_search">Search recipes or ingredients</string>
+    <string name="recipes_no_match">No recipe matches your search.</string>
+    <string name="recipes_export_all">Export all as JSON</string>
+    <string name="recipes_per_serving">Per serving</string>
+    <string name="recipes_times_cooked">Cooked %1$d× · last on %2$s</string>
+    <string name="recipes_never_cooked">Not cooked yet</string>
+    <string name="recipes_cook">Cook now</string>
+    <string name="recipes_send_fudai">Send to Fud AI</string>
+    <string name="recipes_cooked">Enjoy your meal! Marked as cooked.</string>
+    <string name="recipes_cooked_deducted">Enjoy your meal! Ingredients deducted from pantry.</string>
+    <string name="recipes_all_in_pantry">Everything you need is in your pantry.</string>
+    <string name="recipes_missing">Missing: %1$s</string>
+    <string name="recipes_add_missing">Add missing to shopping list (%1$d)</string>
+    <string name="recipes_delete_confirm">Delete “%1$s” from your recipes?</string>
+    <string name="recipes_fewer_servings">Fewer servings</string>
+    <string name="recipes_more_servings">More servings</string>
+    <string name="recipes_servings">Servings: %1$s</string>
 </resources>

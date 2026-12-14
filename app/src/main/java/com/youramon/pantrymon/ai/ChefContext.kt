@@ -1,6 +1,7 @@
 package com.youramon.pantrymon.ai
 
 import com.youramon.pantrymon.model.CookingPreferences
+import com.youramon.pantrymon.model.DailyActivitySummary
 import com.youramon.pantrymon.model.DailyNutritionSummary
 import com.youramon.pantrymon.model.DailyNutritionTargets
 import com.youramon.pantrymon.model.NutritionGapSummary
@@ -20,6 +21,7 @@ object ChefContext {
         pantryItems: List<PantryItem>,
         shoppingItems: List<ShoppingItem>,
         cookingPreferences: CookingPreferences,
+        activityToday: DailyActivitySummary = DailyActivitySummary(),
         today: LocalDate = LocalDate.now(),
         locale: Locale = Locale.getDefault()
     ): String {
@@ -37,6 +39,15 @@ object ChefContext {
             appendLine()
             appendLine("## Today's Nutrition Overview (synced locally via Health Connect)")
             appendLine("- Daily target: ${targets.calories} kcal, ${targets.protein}g protein, ${targets.carbs}g carbs, ${targets.fat}g fat, ${targets.fiber.roundToInt()}g fiber")
+            activityToday.promptSummary()?.let { summary ->
+                val bonus = targets.activityBonusCalories
+                val effect = if (bonus > 0) {
+                    "the daily target above already includes +$bonus kcal for it, do not add it again"
+                } else {
+                    "already covered by the daily target"
+                }
+                appendLine("- Activity today: $summary ($effect). After hard training favor carbs, protein, and fluids for recovery.")
+            }
             appendLine("- Consumed today (${consumedToday.mealCount} meals): ${consumedToday.calories.roundToInt()} kcal, ${consumedToday.protein.roundToInt()}g protein, ${consumedToday.carbs.roundToInt()}g carbs, ${consumedToday.fat.roundToInt()}g fat")
             appendLine("- Remaining today: ${gap.remainingCalories} kcal, ${gap.remainingProtein}g protein, ${gap.remainingCarbs}g carbs, ${gap.remainingFat}g fat")
             appendLine()

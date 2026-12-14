@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddShoppingCart
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
@@ -27,6 +29,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,6 +53,9 @@ import com.youramon.pantrymon.model.ChefShoppingProposal
 import com.youramon.pantrymon.model.PantryUnits
 import com.youramon.pantrymon.model.ProposalStatus
 import com.youramon.pantrymon.ui.components.PillTag
+import com.youramon.pantrymon.ui.components.RecipeExportButton
+import com.youramon.pantrymon.ui.components.rememberInlineMarkdown
+import com.youramon.pantrymon.ui.components.rememberRecipeExporter
 import com.youramon.pantrymon.ui.components.titleRes
 import com.youramon.pantrymon.ui.theme.PantryColors
 import kotlin.math.roundToInt
@@ -61,9 +67,13 @@ fun MealRecipeCard(
     onAddMissingToShopping: () -> Unit,
     onCookAndSendToFudAi: (deductPantry: Boolean) -> Unit,
     onCopyText: () -> Unit,
+    isSaved: Boolean,
+    /** Saves the recipe, or opens it if it [isSaved] already. */
+    onSave: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var deductPantry by remember(proposal.id) { mutableStateOf(proposal.pantryIngredients.isNotEmpty()) }
+    val exporter = rememberRecipeExporter()
     var stepsExpanded by remember(proposal.id) { mutableStateOf(proposal.instructions.size <= 4) }
 
     Card(
@@ -141,7 +151,7 @@ fun MealRecipeCard(
 
             proposal.whyItFits?.takeIf { it.isNotBlank() }?.let { why ->
                 Text(
-                    text = why,
+                    text = rememberInlineMarkdown(why),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -214,9 +224,28 @@ fun MealRecipeCard(
                 if (stepsExpanded) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         proposal.instructions.forEachIndexed { idx, step ->
-                            Text("${idx + 1}. $step", style = MaterialTheme.typography.bodyMedium)
+                            Text(rememberInlineMarkdown(step, prefix = "${idx + 1}. "), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
+                }
+            }
+
+            if (proposal.status != ProposalStatus.DISMISSED) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = onSave, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(if (isSaved) R.string.recipe_saved else R.string.recipe_save), maxLines = 1)
+                    }
+                    RecipeExportButton(
+                        onExport = { target -> exporter.export(target, listOf(proposal)) },
+                        fillWidth = true,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -427,7 +456,7 @@ fun PreferenceUpdateCard(
                 Text("• ${proposal.addStyles.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
             }
             if (proposal.addDislikes.isNotEmpty()) {
-                Text("• Avoid: ${proposal.addDislikes.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
+                Text("• " + stringResource(R.string.chef_pref_avoid, proposal.addDislikes.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
             }
             proposal.recipeDetailLevel?.let { level ->
                 Text("• ${stringResource(level.titleRes)}", style = MaterialTheme.typography.bodyMedium)

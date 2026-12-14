@@ -6,6 +6,7 @@
 - [x] **Milestone 3:** Multi-provider BYOK AI clients (Gemini, OpenAI/OpenRouter/Custom, Anthropic), Pantry/Shopping Vision & Text parsers, AI Chef with tool calling & Recipe Cards + Unit Tests
 - [x] **Milestone 4:** Meal Planner data layer, Room v2 migration (`meal_plan_slots`, `saved_recipes`), Shopping Consolidator & Variante-1 compact AI planning engine + Unit Tests
 - [x] **Milestone 5:** Planner Compose UI, 5th tab navigation, on-demand cooking instructions, shopping consolidation preview & favorites
+- [x] **Milestone 6:** Crash fix for week plan generation, Markdown in chat, burned calories from Health Connect, OpenCook/JSON export, in-app language switch, recipe collection (Room v3)
 
 ## Last Verification
 - **Milestone 1:** `./gradlew :app:testDebugUnitTest :app:assembleDebug` passed (exit code 0; 15 unit tests passed).
@@ -13,3 +14,4 @@
 - **Milestone 3:** `./gradlew :app:testDebugUnitTest :app:assembleDebug` passed (exit code 0; 30 unit tests passed including `PantryAiParserTest`, `ChefToolsTest`, and `AiWireSerializationTest`).
 - **Milestone 4:** `./gradlew :app:testDebugUnitTest :app:assembleDebug` passed (exit code 0; 39 unit tests passed including `MealPlanShoppingConsolidatorTest`, `MealPlanParserTest`, `MealPlanRepositoryTest`, and `BackupCodecTest`).
 - **Milestone 5:** `./gradlew :app:testDebugUnitTest :app:assembleDebug` passed (exit code 0; 39 unit tests passed, clean Debug APK build with Planner UI & 5th navigation tab).
+- **Milestone 6:** `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` passed (exit code 0; 66 tests passed including Robolectric UI tests and the Room 2 → 3 migration). Not yet tested on a device.

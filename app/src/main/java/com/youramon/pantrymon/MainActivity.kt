@@ -1,8 +1,8 @@
 package com.youramon.pantrymon
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -11,7 +11,7 @@ import com.youramon.pantrymon.model.ThemeMode
 import com.youramon.pantrymon.ui.navigation.PantrymonAppShell
 import com.youramon.pantrymon.ui.theme.PantrymonTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

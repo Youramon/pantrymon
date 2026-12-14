@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -71,6 +72,10 @@ import com.youramon.pantrymon.model.PlannedMeal
 import com.youramon.pantrymon.model.SavedRecipe
 import com.youramon.pantrymon.model.WeeklyPlanTemplate
 import com.youramon.pantrymon.ui.components.PillTag
+import com.youramon.pantrymon.ui.components.RecipeExportButton
+import com.youramon.pantrymon.ui.components.RecipeExportTarget
+import com.youramon.pantrymon.ui.components.rememberInlineMarkdown
+import com.youramon.pantrymon.ui.components.rememberRecipeExporter
 import com.youramon.pantrymon.ui.components.labelRes
 import com.youramon.pantrymon.ui.theme.PantryColors
 import java.time.DayOfWeek
@@ -238,7 +243,7 @@ fun SlotConfigSheet(
                         )
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            savedRecipes.take(8).forEach { fav ->
+                            savedRecipes.forEach { fav ->
                                 val isPicked = selectedFavorite?.id == fav.id
                                 OutlinedCard(
                                     onClick = {
@@ -375,6 +380,7 @@ fun MealDetailSheet(
     meal: PlannedMeal,
     isFavorited: Boolean,
     loadingInstructions: Boolean,
+    errorMessage: String?,
     rerolling: Boolean,
     onGenerateInstructions: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -388,6 +394,21 @@ fun MealDetailSheet(
     val isLeftover = slot.mode == MealSlotMode.LEFTOVER
     val effectiveServings = if (isLeftover) 1.0 else slot.servings
     var deductPantry by remember(slot.id, meal.title) { mutableStateOf(!isLeftover) }
+
+    // Planned meals start without steps. An export asks for them first and continues once they arrive.
+    val exporter = rememberRecipeExporter()
+    var pendingExport by remember(slot.id, meal.title) { mutableStateOf<RecipeExportTarget?>(null) }
+    fun export(target: RecipeExportTarget) =
+        exporter.export(target, listOf(meal.toChefMealProposal(slot.slotType, effectiveServings)))
+    LaunchedEffect(meal.hasDetailedInstructions, errorMessage) {
+        val target = pendingExport ?: return@LaunchedEffect
+        if (meal.hasDetailedInstructions) {
+            pendingExport = null
+            export(target)
+        } else if (errorMessage != null) {
+            pendingExport = null
+        }
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -441,7 +462,7 @@ fun MealDetailSheet(
 
             if (meal.summary.isNotBlank()) {
                 Text(
-                    text = meal.summary,
+                    text = rememberInlineMarkdown(meal.summary),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -501,7 +522,7 @@ fun MealDetailSheet(
                         }
                         meal.hasDetailedInstructions -> {
                             meal.instructions.forEachIndexed { idx, step ->
-                                Text("${idx + 1}. $step", style = MaterialTheme.typography.bodyMedium)
+                                Text(rememberInlineMarkdown(step, prefix = "${idx + 1}. "), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                         else -> {
@@ -510,6 +531,13 @@ fun MealDetailSheet(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            errorMessage?.let {
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
                             OutlinedButton(
                                 onClick = onGenerateInstructions,
                                 modifier = Modifier.fillMaxWidth()
@@ -575,6 +603,17 @@ fun MealDetailSheet(
                     .fillMaxWidth()
                     .padding(bottom = 16.dp)
             ) {
+                RecipeExportButton(
+                    busy = pendingExport != null,
+                    onExport = { target ->
+                        if (meal.hasDetailedInstructions) {
+                            export(target)
+                        } else {
+                            pendingExport = target
+                            onGenerateInstructions()
+                        }
+                    }
+                )
                 OutlinedButton(onClick = onCopyRecipe) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -844,73 +883,4 @@ fun WeeklyTemplateDialog(
             }
         }
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SavedRecipesSheet(
-    recipes: List<SavedRecipe>,
-    onDelete: (UUID) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.planner_favorites_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            if (recipes.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.planner_no_favorites),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 24.dp)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .padding(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(recipes, key = { it.id }) { recipe ->
-                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(recipe.title, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        stringResource(
-                                            R.string.planner_macros_summary,
-                                            recipe.calories,
-                                            recipe.protein.roundToInt(),
-                                            recipe.carbs.roundToInt(),
-                                            recipe.fat.roundToInt()
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(onClick = { onDelete(recipe.id) }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.common_delete))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
