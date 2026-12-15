@@ -3,6 +3,7 @@ package com.youramon.pantrymon.ui.settings
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,11 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Countertops
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -48,17 +51,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.youramon.pantrymon.AppContainer
+import com.youramon.pantrymon.BuildConfig
 import com.youramon.pantrymon.R
 import com.youramon.pantrymon.integration.HealthConnectAvailability
+import com.youramon.pantrymon.model.KitchenEquipment
+import com.youramon.pantrymon.model.StoveHeatScale
 import com.youramon.pantrymon.model.ThemeMode
 import com.youramon.pantrymon.ui.components.PillTag
+import com.youramon.pantrymon.ui.components.kitchenExtraApplianceLabelRes
+import com.youramon.pantrymon.ui.components.labelRes
 import com.youramon.pantrymon.ui.theme.PantryColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,6 +82,7 @@ fun SettingsScreen(
     container: AppContainer,
     onOpenNutritionProfile: () -> Unit,
     onOpenCookingPreferences: () -> Unit,
+    onOpenKitchenEquipment: () -> Unit,
     onOpenAiSettings: () -> Unit,
     onOpenRecipes: () -> Unit
 ) {
@@ -304,6 +315,15 @@ fun SettingsScreen(
             }
 
             item {
+                SettingsNavCard(
+                    icon = Icons.Filled.Countertops,
+                    title = stringResource(R.string.settings_kitchen_title),
+                    subtitle = kitchenEquipmentSummary(ui.cookingPreferences.kitchenEquipment),
+                    onClick = onOpenKitchenEquipment
+                )
+            }
+
+            item {
                 val keyBadge = if (ui.hasApiKeyForSelected) {
                     stringResource(R.string.settings_ai_key_set)
                 } else {
@@ -393,8 +413,78 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.app_logo),
+                        contentDescription = stringResource(R.string.app_logo_desc),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun kitchenEquipmentSummary(equipment: KitchenEquipment): String {
+    if (!equipment.isConfigured) {
+        return stringResource(R.string.settings_kitchen_subtitle_empty)
+    }
+    val parts = buildList {
+        if (equipment.hasStove) {
+            val scaleLabel = when (equipment.stoveHeatScale) {
+                StoveHeatScale.UNSPECIFIED -> null
+                StoveHeatScale.CUSTOM -> equipment.stoveCustomHeatScale.trim().takeIf { it.isNotEmpty() }
+                else -> equipment.stoveHeatScale.labelRes?.let { stringResource(it) }
+            }
+            val burners = buildList {
+                if (equipment.stoveLargeBurners > 0) {
+                    add(stringResource(R.string.kitchen_summary_burners_large, equipment.stoveLargeBurners))
+                }
+                if (equipment.stoveMediumBurners > 0) {
+                    add(stringResource(R.string.kitchen_summary_burners_medium, equipment.stoveMediumBurners))
+                }
+                if (equipment.stoveSmallBurners > 0) {
+                    add(stringResource(R.string.kitchen_summary_burners_small, equipment.stoveSmallBurners))
+                }
+            }
+            val details = listOfNotNull(scaleLabel) + burners
+            val stoveBase = stringResource(R.string.kitchen_summary_stove)
+            add(if (details.isEmpty()) stoveBase else "$stoveBase (${details.joinToString(", ")})")
+        }
+        if (equipment.hasOven) add(stringResource(R.string.kitchen_oven_title))
+        if (equipment.hasAirfryer) add(stringResource(R.string.kitchen_summary_airfryer))
+        if (equipment.hasMicrowave) add(stringResource(R.string.kitchen_microwave_title))
+        equipment.otherAppliances.forEach { key ->
+            val label = kitchenExtraApplianceLabelRes(key)?.let { stringResource(it) } ?: key
+            add(label)
+        }
+    }
+    if (parts.isNotEmpty()) return parts.joinToString(" · ")
+    return equipment.notes.trim().ifEmpty { stringResource(R.string.settings_kitchen_subtitle_empty) }
 }
 
 @Composable

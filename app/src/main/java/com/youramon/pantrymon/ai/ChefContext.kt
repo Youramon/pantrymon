@@ -75,6 +75,11 @@ object ChefContext {
             if (cookingPreferences.notes.isNotBlank()) {
                 appendLine("- Kitchen notes: ${cookingPreferences.notes}")
             }
+            cookingPreferences.kitchenEquipment.promptSummary()?.let { summary ->
+                appendLine()
+                appendLine("## Kitchen Equipment")
+                appendLine(summary)
+            }
             appendLine()
             appendLine("## Rules")
             appendLine("1. Before recommending recipes, answering what can be cooked, or removing/deducting pantry items, call `get_pantry_inventory` (and `get_daily_nutrition_gaps` / `get_shopping_list` when relevant).")

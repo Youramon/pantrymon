@@ -23,6 +23,8 @@ import com.youramon.pantrymon.model.MealSlotType
 import com.youramon.pantrymon.model.PantryCategory
 import com.youramon.pantrymon.model.PantryLocation
 import com.youramon.pantrymon.model.RecipeDetailLevel
+import com.youramon.pantrymon.model.StoveHeatScale
+import com.youramon.pantrymon.model.StoveType
 import kotlin.math.roundToInt
 
 @get:StringRes
@@ -78,6 +80,45 @@ val RecipeDetailLevel.subtitleRes: Int
         RecipeDetailLevel.STANDARD -> R.string.cooking_detail_standard_desc
         RecipeDetailLevel.DETAILED -> R.string.cooking_detail_detailed_desc
     }
+
+@get:StringRes
+val StoveType.labelRes: Int?
+    get() = when (this) {
+        StoveType.UNSPECIFIED -> null
+        StoveType.INDUCTION -> R.string.kitchen_stove_type_induction
+        StoveType.CERAMIC -> R.string.kitchen_stove_type_ceramic
+        StoveType.ELECTRIC -> R.string.kitchen_stove_type_electric
+        StoveType.GAS -> R.string.kitchen_stove_type_gas
+    }
+
+@get:StringRes
+val StoveHeatScale.labelRes: Int?
+    get() = when (this) {
+        StoveHeatScale.UNSPECIFIED -> null
+        StoveHeatScale.ONE_TO_THREE -> R.string.kitchen_stove_scale_1_3
+        StoveHeatScale.ONE_TO_SIX -> R.string.kitchen_stove_scale_1_6
+        StoveHeatScale.ONE_TO_NINE -> R.string.kitchen_stove_scale_1_9
+        StoveHeatScale.ONE_TO_NINE_HALF -> R.string.kitchen_stove_scale_1_9_half
+        StoveHeatScale.ONE_TO_TWELVE -> R.string.kitchen_stove_scale_1_12
+        StoveHeatScale.STEPLESS -> R.string.kitchen_stove_scale_stepless
+        StoveHeatScale.CUSTOM -> R.string.kitchen_stove_scale_custom
+    }
+
+@StringRes
+fun kitchenExtraApplianceLabelRes(key: String): Int? = when (key) {
+    "blender" -> R.string.kitchen_extra_blender
+    "immersion_blender" -> R.string.kitchen_extra_immersion_blender
+    "rice_cooker" -> R.string.kitchen_extra_rice_cooker
+    "kettle" -> R.string.kitchen_extra_kettle
+    "toaster" -> R.string.kitchen_extra_toaster
+    "contact_grill" -> R.string.kitchen_extra_contact_grill
+    "pressure_cooker" -> R.string.kitchen_extra_pressure_cooker
+    "slow_cooker" -> R.string.kitchen_extra_slow_cooker
+    "steamer" -> R.string.kitchen_extra_steamer
+    "food_processor" -> R.string.kitchen_extra_food_processor
+    "hand_mixer" -> R.string.kitchen_extra_hand_mixer
+    else -> null
+}
 
 @Composable
 fun activityLabel(activeCalories: Double, bonusCalories: Int): String = if (bonusCalories > 0) {

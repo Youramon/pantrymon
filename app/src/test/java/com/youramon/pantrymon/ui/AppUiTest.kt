@@ -178,6 +178,39 @@ class AppUiTest {
         assertEquals(setOf("Reis", "Kokosmilch"), pantryNames())
     }
 
+    @Test fun kitchenEquipmentCanBeConfiguredInSettings() {
+        rule.onAllNodesWithText("Einstellungen").onFirst().performClick()
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Küchenausstattung"))
+        rule.onNodeWithText("Küchenausstattung").performClick()
+
+        waitForText("Herd / Kochfeld")
+        rule.onNodeWithText("Herd / Kochfeld").performClick()
+
+        val list = rule.onAllNodes(hasScrollToNodeAction()).onFirst()
+        list.performScrollToNode(hasText("1–9"))
+        rule.onNodeWithText("1–9").performClick()
+        list.performScrollToNode(hasText("2 groß · 2 klein"))
+        rule.onNodeWithText("2 groß · 2 klein").performClick()
+
+        list.performScrollToNode(hasText("Airfryer / Heißluftfritteuse"))
+        rule.onNodeWithText("Airfryer / Heißluftfritteuse").performClick()
+        list.performScrollToNode(hasText("Mikrowelle"))
+        rule.onNodeWithText("Mikrowelle").performClick()
+
+        list.performScrollToNode(hasText("Speichern"))
+        rule.onNodeWithText("Speichern").performClick()
+
+        waitForText("Herd (1–9, 2 groß, 2 klein) · Airfryer · Mikrowelle")
+        val saved = runBlocking { container.settingsStore.currentCookingPreferences().kitchenEquipment }
+        assertTrue(saved.hasStove)
+        assertEquals(com.youramon.pantrymon.model.StoveHeatScale.ONE_TO_NINE, saved.stoveHeatScale)
+        assertEquals(2, saved.stoveLargeBurners)
+        assertEquals(0, saved.stoveMediumBurners)
+        assertEquals(2, saved.stoveSmallBurners)
+        assertTrue(saved.hasAirfryer)
+        assertTrue(saved.hasMicrowave)
+    }
+
     private fun pantryNames() = runBlocking { container.pantryRepository.snapshot().map { it.name }.toSet() }
 
     companion object {
