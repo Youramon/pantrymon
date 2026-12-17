@@ -208,6 +208,7 @@ class MealPlanAiService(
             meal = meal,
             servings = servings,
             detailLevel = prefs.recipeDetailLevel,
+            kitchenEquipment = prefs.kitchenEquipment,
             languageGerman = isGerman
         )
         val raw = aiRouter.completeText(

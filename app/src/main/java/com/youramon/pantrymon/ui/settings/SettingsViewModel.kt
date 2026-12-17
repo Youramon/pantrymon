@@ -11,6 +11,7 @@ import com.youramon.pantrymon.model.AiProvider
 import com.youramon.pantrymon.model.AiSettings
 import com.youramon.pantrymon.model.CookingPreferences
 import com.youramon.pantrymon.model.DailyNutritionTargets
+import com.youramon.pantrymon.model.KitchenEquipment
 import com.youramon.pantrymon.model.NutritionProfile
 import com.youramon.pantrymon.model.ThemeColor
 import com.youramon.pantrymon.model.ThemeMode
@@ -86,6 +87,13 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun saveCookingPreferences(preferences: CookingPreferences, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
             container.settingsStore.saveCookingPreferences(preferences)
+            onSaved()
+        }
+    }
+
+    fun saveKitchenEquipment(equipment: KitchenEquipment, onSaved: () -> Unit = {}) {
+        viewModelScope.launch {
+            container.settingsStore.saveKitchenEquipment(equipment)
             onSaved()
         }
     }

@@ -13,6 +13,7 @@ import com.youramon.pantrymon.model.AiProvider
 import com.youramon.pantrymon.model.AiSettings
 import com.youramon.pantrymon.model.ChefPreferenceProposal
 import com.youramon.pantrymon.model.CookingPreferences
+import com.youramon.pantrymon.model.KitchenEquipment
 import com.youramon.pantrymon.model.NutritionProfile
 import com.youramon.pantrymon.model.ThemeColor
 import com.youramon.pantrymon.model.ThemeMode
@@ -93,6 +94,17 @@ class SettingsStore(context: Context) {
 
     suspend fun saveCookingPreferences(preferences: CookingPreferences) {
         ds.edit { it[Keys.COOKING_PREFERENCES] = json.encodeToString(preferences.sanitized()) }
+    }
+
+    suspend fun saveKitchenEquipment(equipment: KitchenEquipment) {
+        ds.edit { prefs ->
+            val current = prefs[Keys.COOKING_PREFERENCES]?.let { raw ->
+                runCatching { json.decodeFromString<CookingPreferences>(raw) }.getOrNull()
+            }?.sanitized() ?: CookingPreferences()
+            prefs[Keys.COOKING_PREFERENCES] = json.encodeToString(
+                current.copy(kitchenEquipment = equipment.sanitized())
+            )
+        }
     }
 
     suspend fun saveWeeklyPlanTemplate(template: WeeklyPlanTemplate) {

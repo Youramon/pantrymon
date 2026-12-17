@@ -39,6 +39,7 @@ import com.youramon.pantrymon.ui.recipes.RecipeDetailScreen
 import com.youramon.pantrymon.ui.recipes.RecipesScreen
 import com.youramon.pantrymon.ui.settings.AiSettingsScreen
 import com.youramon.pantrymon.ui.settings.CookingPreferencesScreen
+import com.youramon.pantrymon.ui.settings.KitchenEquipmentScreen
 import com.youramon.pantrymon.ui.settings.NutritionProfileScreen
 import com.youramon.pantrymon.ui.settings.SettingsScreen
 import com.youramon.pantrymon.ui.shopping.ShoppingScreen
@@ -52,6 +53,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val SETTINGS_NUTRITION = "settings/nutrition"
     const val SETTINGS_COOKING = "settings/cooking"
+    const val SETTINGS_KITCHEN = "settings/kitchen"
     const val SETTINGS_AI = "settings/ai"
     const val RECIPES = "recipes"
     const val RECIPE_ID = "recipeId"
@@ -166,6 +168,7 @@ fun PantrymonAppShell(container: AppContainer) {
                         container = container,
                         onOpenNutritionProfile = { navController.navigate(Routes.SETTINGS_NUTRITION) },
                         onOpenCookingPreferences = { navController.navigate(Routes.SETTINGS_COOKING) },
+                        onOpenKitchenEquipment = { navController.navigate(Routes.SETTINGS_KITCHEN) },
                         onOpenAiSettings = { navController.navigate(Routes.SETTINGS_AI) },
                         onOpenRecipes = { navController.navigate(Routes.RECIPES) }
                     )
@@ -192,6 +195,12 @@ fun PantrymonAppShell(container: AppContainer) {
                 }
                 composable(Routes.SETTINGS_COOKING) {
                     CookingPreferencesScreen(
+                        container = container,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+                composable(Routes.SETTINGS_KITCHEN) {
+                    KitchenEquipmentScreen(
                         container = container,
                         onBack = { navController.popBackStack() }
                     )

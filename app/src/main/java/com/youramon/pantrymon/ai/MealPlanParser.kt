@@ -2,6 +2,7 @@ package com.youramon.pantrymon.ai
 
 import com.youramon.pantrymon.model.CookingPreferences
 import com.youramon.pantrymon.model.DailyNutritionTargets
+import com.youramon.pantrymon.model.KitchenEquipment
 import com.youramon.pantrymon.model.MealPlanSlot
 import com.youramon.pantrymon.model.MealSlotMode
 import com.youramon.pantrymon.model.PantryCategory
@@ -173,6 +174,7 @@ object MealPlanParser {
         meal: PlannedMeal,
         servings: Double,
         detailLevel: RecipeDetailLevel,
+        kitchenEquipment: KitchenEquipment = KitchenEquipment(),
         languageGerman: Boolean = Locale.getDefault().language.equals("de", ignoreCase = true)
     ): String {
         val langName = if (languageGerman) "German" else "English"
@@ -195,6 +197,11 @@ object MealPlanParser {
             meal.prepTimeMinutes?.let { appendLine("Target prep time: $it min") }
             appendLine("Ingredients:")
             appendLine(ingredientsText)
+            kitchenEquipment.promptSummary()?.let { summary ->
+                appendLine()
+                appendLine("Kitchen equipment:")
+                appendLine(summary)
+            }
             appendLine()
             appendLine("Respond ONLY with valid JSON:")
             appendLine("""{"instructions":["Step 1...","Step 2..."]}""")
@@ -352,6 +359,11 @@ object MealPlanParser {
         }
         if (preferences.notes.isNotBlank()) {
             sb.appendLine("- Kitchen notes: ${preferences.notes}")
+        }
+        preferences.kitchenEquipment.promptSummary()?.let { summary ->
+            sb.appendLine()
+            sb.appendLine("## Kitchen Equipment")
+            sb.appendLine(summary)
         }
         sb.appendLine()
     }
