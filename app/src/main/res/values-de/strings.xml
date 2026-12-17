@@ -441,4 +441,32 @@
     <string name="kitchen_extra_hand_mixer">Handrührgerät</string>
     <string name="kitchen_notes_title">Zusätzliche Küchen-Hinweise</string>
     <string name="kitchen_notes_placeholder">z. B. 4L Airfryer-Korb, kleine Mikrowelle, nur 1 große Pfanne…</string>
+
+    <string name="shopping_quick_add_action">Hinzufügen</string>
+    <string name="settings_sync_title">Synchronisierung</string>
+    <string name="settings_sync_subtitle">Vorrat und Einkaufsliste mit anderen Geräten abgleichen</string>
+    <string name="settings_sync_enable">Synchronisierung aktivieren</string>
+    <string name="settings_sync_household_title">Haushalt</string>
+    <string name="settings_sync_create">Haushalt anlegen</string>
+    <string name="settings_sync_join_hint">Haushalts-Code</string>
+    <string name="settings_sync_join">Beitreten</string>
+    <string name="settings_sync_code_invalid">Ungültiger Code</string>
+    <string name="settings_sync_code_label">Haushalts-Code: %1$s</string>
+    <string name="settings_sync_copy">Kopieren</string>
+    <string name="settings_sync_share">Teilen</string>
+    <string name="settings_sync_leave">Haushalt verlassen</string>
+    <string name="settings_sync_share_text">Mein Pantrymon-Haushalts-Code: %1$s</string>
+    <string name="settings_sync_server_label">Server-URL (optional)</string>
+    <string name="settings_sync_server_hint">z. B. http://192.168.1.10:8765</string>
+    <string name="settings_sync_save">Speichern</string>
+    <string name="settings_sync_peers_title">Manuelle Geräte (IP:Port)</string>
+    <string name="settings_sync_peer_add">Gerät hinzufügen</string>
+    <string name="settings_sync_peer_hint">z. B. 192.168.1.20:8080</string>
+    <string name="settings_sync_remove_peer">Entfernen</string>
+    <string name="settings_sync_now">Jetzt synchronisieren</string>
+    <string name="settings_sync_status_never">Noch nicht synchronisiert</string>
+    <string name="settings_sync_status_last">Letzte Synchronisierung: %1$s</string>
+    <string name="settings_sync_status_peers">Gefundene Geräte im WLAN: %1$d</string>
+    <string name="settings_sync_status_error">Fehler: %1$s</string>
+    <string name="settings_sync_info">Vorrat und Einkaufsliste werden direkt zwischen Geräten im selben WLAN oder über deinen eigenen Server abgeglichen. Anfragen sind signiert, im lokalen Netz aber nicht verschlüsselt. Der Abgleich läuft nur, solange die App geöffnet ist.</string>
 </resources>

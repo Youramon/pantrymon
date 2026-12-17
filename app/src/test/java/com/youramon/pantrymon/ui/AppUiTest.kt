@@ -8,7 +8,12 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -262,5 +267,27 @@ class AppUiTest {
 
     companion object {
         @JvmStatic @BeforeClass fun keyStore() = FakeAndroidKeyStore.install()
+    }
+
+    @Test fun shoppingQuickAddButtonAddsItemWithoutQuantity() {
+        rule.onAllNodesWithText("Einkauf").onFirst().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasSetTextAction()).performTextInput("Brot")
+        rule.onNodeWithTag("quickAddButton").assertTextContains("Hinzufügen").performClick()
+        rule.waitUntil(10_000) {
+            runBlocking { container.shoppingRepository.snapshot() }.any { it.name == "Brot" && it.quantity == null }
+        }
+    }
+
+    @Test fun syncSettingsCreateHouseholdShowsCode() {
+        rule.onAllNodesWithText("Einstellungen").onFirst().performClick()
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Synchronisierung"))
+        rule.onNodeWithText("Synchronisierung").performClick()
+        rule.onNodeWithTag("syncSwitch").performClick()
+        rule.onNodeWithTag("createHousehold").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("householdCode").fetchSemanticsNodes().isNotEmpty() }
+        val code = container.syncConfig.currentCode()
+        assertTrue(code, Regex("[A-Z2-7]{4}(-[A-Z2-7]{4}){3}").matches(code.orEmpty()))
+        assertTrue(runBlocking { container.settingsStore.syncPrefs.first() }.enabled)
     }
 }

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -83,6 +84,7 @@ fun SettingsScreen(
     onOpenNutritionProfile: () -> Unit,
     onOpenCookingPreferences: () -> Unit,
     onOpenKitchenEquipment: () -> Unit,
+    onOpenSync: () -> Unit,
     onOpenAiSettings: () -> Unit,
     onOpenRecipes: () -> Unit
 ) {
@@ -320,6 +322,15 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_kitchen_title),
                     subtitle = kitchenEquipmentSummary(ui.cookingPreferences.kitchenEquipment),
                     onClick = onOpenKitchenEquipment
+                )
+            }
+
+            item {
+                SettingsNavCard(
+                    icon = Icons.Filled.Sync,
+                    title = stringResource(R.string.settings_sync_title),
+                    subtitle = stringResource(R.string.settings_sync_subtitle),
+                    onClick = onOpenSync
                 )
             }
 

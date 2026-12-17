@@ -17,6 +17,11 @@ object SyncAuth {
     fun normalizeCode(code: String): String =
         code.uppercase(Locale.ROOT).filter { it.isLetterOrDigit() }
 
+    fun isValidCode(code: String): Boolean {
+        val n = normalizeCode(code)
+        return n.length == 16 && n.all { it in ALPHABET }
+    }
+
     fun deriveKey(code: String): ByteArray =
         sha256((KEY_PREFIX + normalizeCode(code)).toByteArray(Charsets.UTF_8))
 
