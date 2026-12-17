@@ -15,6 +15,8 @@ sealed interface ResponderResult {
 internal val SyncJson = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
+    // The wire format must carry every field explicitly (e.g. `v`), other implementations rely on it.
+    encodeDefaults = true
 }
 
 /** Server-side logic of `POST /sync`, shared by the in-app peer server. */
