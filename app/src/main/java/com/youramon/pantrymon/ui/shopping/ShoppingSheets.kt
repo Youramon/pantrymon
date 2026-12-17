@@ -15,7 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Switch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +31,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,6 +43,7 @@ import com.youramon.pantrymon.model.PantryCategory
 import com.youramon.pantrymon.model.PantryLocation
 import com.youramon.pantrymon.model.PantryUnits
 import com.youramon.pantrymon.model.ShoppingItem
+import com.youramon.pantrymon.model.parseBatchLines
 import com.youramon.pantrymon.ui.components.labelRes
 import java.util.Locale
 import kotlin.math.abs
@@ -51,6 +56,7 @@ private val QuickUnits = listOf("g", "kg", "ml", "l", "pcs", "cans", "pack")
 fun ShoppingItemEditorSheet(
     existing: ShoppingItem?,
     onSave: (item: ShoppingItem, isNew: Boolean) -> Unit,
+    onSaveBatch: (List<String>) -> Unit = {},
     onDelete: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -68,6 +74,9 @@ fun ShoppingItemEditorSheet(
     var category by remember { mutableStateOf(existing?.category ?: PantryCategory.OTHER) }
     var targetLocation by remember { mutableStateOf(existing?.targetLocation ?: PantryLocation.PANTRY) }
     var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
+    var batchMode by remember { mutableStateOf(false) }
+    var batchText by remember { mutableStateOf("") }
+    var confirmBatch by remember { mutableStateOf<List<String>?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -87,6 +96,29 @@ fun ShoppingItemEditorSheet(
                 text = stringResource(if (existing == null) R.string.shopping_editor_add_title else R.string.shopping_editor_edit_title),
                 style = MaterialTheme.typography.titleLarge
             )
+            if (existing == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.shopping_batch_toggle), modifier = Modifier.weight(1f))
+                    Switch(checked = batchMode, onCheckedChange = { batchMode = it }, modifier = Modifier.testTag("batchSwitch"))
+                }
+            }
+            if (batchMode && existing == null) {
+                OutlinedTextField(
+                    value = batchText,
+                    onValueChange = { batchText = it },
+                    placeholder = { Text(stringResource(R.string.shopping_batch_hint)) },
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth().testTag("batchField")
+                )
+                val lines = parseBatchLines(batchText)
+                Button(
+                    onClick = { confirmBatch = lines },
+                    enabled = lines.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().testTag("batchAddButton")
+                ) {
+                    Text(stringResource(R.string.shopping_quick_add_action))
+                }
+            } else {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -175,6 +207,7 @@ fun ShoppingItemEditorSheet(
             ) {
                 Text(stringResource(R.string.common_save))
             }
+            }
             if (onDelete != null) {
                 TextButton(
                     onClick = {
@@ -187,5 +220,22 @@ fun ShoppingItemEditorSheet(
                 }
             }
         }
+    }
+    confirmBatch?.let { lines ->
+        AlertDialog(
+            onDismissRequest = { confirmBatch = null },
+            title = { Text(stringResource(R.string.shopping_batch_confirm_title, lines.size)) },
+            text = { Text(lines.joinToString("\n")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSaveBatch(lines)
+                    confirmBatch = null
+                    onDismiss()
+                }) { Text(stringResource(R.string.shopping_batch_ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmBatch = null }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
     }
 }

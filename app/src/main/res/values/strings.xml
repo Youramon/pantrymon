@@ -469,4 +469,8 @@
     <string name="settings_sync_status_peers">Devices found on Wi-Fi: %1$d</string>
     <string name="settings_sync_status_error">Error: %1$s</string>
     <string name="settings_sync_info">Pantry and shopping list are exchanged directly between devices on the same Wi-Fi, or through your own server. Requests are signed, but not encrypted on the local network. Sync only runs while the app is open.</string>
+    <string name="shopping_batch_toggle">Add several at once</string>
+    <string name="shopping_batch_hint">One item per line</string>
+    <string name="shopping_batch_confirm_title">Add %1$d items?</string>
+    <string name="shopping_batch_ok">OK</string>
 </resources>

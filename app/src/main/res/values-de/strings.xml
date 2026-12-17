@@ -469,4 +469,8 @@
     <string name="settings_sync_status_peers">Gefundene Geräte im WLAN: %1$d</string>
     <string name="settings_sync_status_error">Fehler: %1$s</string>
     <string name="settings_sync_info">Vorrat und Einkaufsliste werden direkt zwischen Geräten im selben WLAN oder über deinen eigenen Server abgeglichen. Anfragen sind signiert, im lokalen Netz aber nicht verschlüsselt. Der Abgleich läuft nur, solange die App geöffnet ist.</string>
+    <string name="shopping_batch_toggle">Mehrere auf einmal hinzufügen</string>
+    <string name="shopping_batch_hint">Ein Artikel pro Zeile</string>
+    <string name="shopping_batch_confirm_title">%1$d Artikel hinzufügen?</string>
+    <string name="shopping_batch_ok">OK</string>
 </resources>

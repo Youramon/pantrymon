@@ -208,3 +208,22 @@
 - [ ] **Step 3: Implementieren;** Hinweis: „Je mehr du hier angibst, desto größer wird jede KI-Anfrage – bei eigenem API-Key können dadurch geringfügig höhere Kosten entstehen. Gib nur an, was dir wichtig ist." (en analog). Historie kompakt halten (nur Titel).
 - [ ] **Step 4: Tests → PASS.**
 - [ ] **Step 5: Commit** `git commit -m "Add cost hint and recent-dishes history for AI prompts"`
+
+---
+
+### Task 10: Mehrere Artikel auf einmal hinzufügen (Nutzerwunsch während der Umsetzung)
+
+**Files:**
+- Modify: `ui/shopping/ShoppingSheets.kt` (Editor-Sheet: Umschalter „Mehrere hinzufügen"), `ui/shopping/ShoppingViewModel.kt`, `res/values*/strings.xml`
+- Create: `model/BatchParse.kt`
+- Test: `app/src/test/java/com/youramon/pantrymon/BatchParseTest.kt`, Erweiterung `ui/AppUiTest.kt`
+
+**Interfaces:**
+- Produces: `fun parseBatchLines(raw: String): List<String>` (pro Zeile ein Artikel; getrimmt, leere Zeilen und führende Aufzählungszeichen `-`/`•`/`*` entfernt, Duplikate innerhalb des Stapels case-insensitiv entfernt); `ShoppingViewModel.addBatch(lines: List<String>)` (fügt jeden Namen ohne Menge hinzu, gleicher Weg wie `addQuickManual`).
+- UI: im „+"-Editor (nur beim Anlegen, nicht beim Bearbeiten) ein Schalter „Mehrere hinzufügen"; dann mehrzeiliges Feld, Enter = neue Zeile; „Hinzufügen" öffnet Bestätigungsdialog „N Artikel hinzufügen?" mit OK/Abbrechen; OK fügt alle hinzu und schließt das Sheet.
+
+- [ ] **Step 1: Tests:** `BatchParseTest`: `splitsLinesTrimsAndDropsEmpty`, `stripsBulletsAndDedupes`; UI: Editor öffnen, Schalter, drei Zeilen eintippen, Hinzufügen, OK → drei Artikel ohne Menge in `shoppingRepository.snapshot()`.
+- [ ] **Step 2: Fehlschlag erwarten.**
+- [ ] **Step 3: Implementieren** (Strings: `shopping_batch_toggle`, `shopping_batch_hint`, `shopping_batch_confirm_title` mit `%1$d`, de/en).
+- [ ] **Step 4: Tests → PASS;** Suite grün.
+- [ ] **Step 5: Commit** `git commit -m "Add batch add to shopping editor"`

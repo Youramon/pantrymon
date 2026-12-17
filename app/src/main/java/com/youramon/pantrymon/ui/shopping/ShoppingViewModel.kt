@@ -9,6 +9,7 @@ import com.youramon.pantrymon.R
 import com.youramon.pantrymon.ai.AiError
 import com.youramon.pantrymon.model.PantryCategory
 import com.youramon.pantrymon.model.ShoppingItem
+import com.youramon.pantrymon.model.ShoppingItemDraft
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ensureActive
@@ -96,6 +97,12 @@ class ShoppingViewModel(private val container: AppContainer) : ViewModel() {
                     errorRes = if (e.localizedMessage.isNullOrBlank()) R.string.shopping_parse_failed else null
                 ) }
             }
+        }
+    }
+
+    fun addBatch(names: List<String>) {
+        viewModelScope.launch(errorHandler) {
+            container.shoppingRepository.addItems(names.map { ShoppingItemDraft(name = it) })
         }
     }
 

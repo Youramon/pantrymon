@@ -290,4 +290,18 @@ class AppUiTest {
         assertTrue(code, Regex("[A-Z2-7]{4}(-[A-Z2-7]{4}){3}").matches(code.orEmpty()))
         assertTrue(runBlocking { container.settingsStore.syncPrefs.first() }.enabled)
     }
+
+    @Test fun shoppingBatchAddAddsOneItemPerLineAfterConfirmation() {
+        rule.onAllNodesWithText("Einkauf").onFirst().performClick()
+        rule.onNodeWithContentDescription("Einkaufsartikel hinzufügen").performClick()
+        rule.onNodeWithTag("batchSwitch").performClick()
+        rule.onNodeWithTag("batchField").performTextInput("Milch\nEier\nBrot")
+        rule.onNodeWithTag("batchAddButton").performClick()
+        waitForText("3 Artikel hinzufügen?")
+        rule.onNodeWithText("OK").performClick()
+        rule.waitUntil(10_000) {
+            runBlocking { container.shoppingRepository.snapshot() }.map { it.name }.toSet() == setOf("Milch", "Eier", "Brot")
+        }
+        assertTrue(runBlocking { container.shoppingRepository.snapshot() }.all { it.quantity == null })
+    }
 }
