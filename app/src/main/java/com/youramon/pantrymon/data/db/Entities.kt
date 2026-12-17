@@ -332,3 +332,11 @@ data class SavedRecipeEntity(
     }
 }
 
+
+
+@Entity(tableName = "sync_tombstones", primaryKeys = ["dataset", "id"])
+data class SyncTombstoneEntity(
+    val dataset: String,
+    val id: String,
+    val deletedAtEpochMs: Long
+)

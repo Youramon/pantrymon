@@ -19,6 +19,9 @@ interface PantryDao {
     @Upsert
     suspend fun upsertAll(entities: List<PantryItemEntity>)
 
+    @Query("SELECT * FROM pantry_items WHERE id = :id")
+    suspend fun getById(id: String): PantryItemEntity?
+
     @Query("DELETE FROM pantry_items WHERE id = :id")
     suspend fun deleteById(id: String)
 
@@ -39,6 +42,9 @@ interface ShoppingDao {
 
     @Upsert
     suspend fun upsertAll(entities: List<ShoppingItemEntity>)
+
+    @Query("SELECT * FROM shopping_items WHERE id = :id")
+    suspend fun getById(id: String): ShoppingItemEntity?
 
     @Query("DELETE FROM shopping_items WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -119,3 +125,19 @@ interface SavedRecipeDao {
     suspend fun clearAll()
 }
 
+
+
+@Dao
+interface SyncDao {
+    @Query("SELECT * FROM sync_tombstones")
+    suspend fun getAll(): List<SyncTombstoneEntity>
+
+    @Upsert
+    suspend fun upsert(entity: SyncTombstoneEntity)
+
+    @Query("DELETE FROM sync_tombstones WHERE dataset = :dataset AND id = :id")
+    suspend fun delete(dataset: String, id: String)
+
+    @Query("DELETE FROM sync_tombstones WHERE deletedAtEpochMs < :cutoffMs")
+    suspend fun deleteOlderThan(cutoffMs: Long)
+}

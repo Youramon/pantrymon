@@ -1,6 +1,7 @@
 package com.youramon.pantrymon.data
 
 import androidx.room.withTransaction
+import com.youramon.pantrymon.sync.SyncDatasets
 import com.youramon.pantrymon.data.db.PantryDatabase
 import com.youramon.pantrymon.data.db.ShoppingDao
 import com.youramon.pantrymon.data.db.ShoppingItemEntity
@@ -29,9 +30,12 @@ interface ShoppingDataSource {
 
 class RoomShoppingDataSource(
     private val db: PantryDatabase,
-    private val dao: ShoppingDao = db.shoppingDao()
+    private val dao: ShoppingDao = db.shoppingDao(),
+    private val onLocalChange: () -> Unit = {},
+    private val clock: Clock = Clock.systemUTC()
 ) : ShoppingDataSource {
     private val mutex = Mutex()
+    private val syncDao = db.syncDao()
 
     override val items: Flow<List<ShoppingItem>> = dao.observeAll().map { list ->
         list.map { it.toModel() }
@@ -42,12 +46,16 @@ class RoomShoppingDataSource(
     override suspend fun replaceAll(items: List<ShoppingItem>) {
         mutex.withLock {
             db.withTransaction {
+                val currentIds = dao.getAll().map { it.id }
                 dao.clearAll()
                 if (items.isNotEmpty()) {
                     dao.upsertAll(items.map(ShoppingItemEntity::fromModel))
                 }
+                syncDao.recordRemoved(SyncDatasets.SHOPPING, currentIds - items.map { it.id.toString() }.toSet(), clock.millis())
+                syncDao.clearFor(SyncDatasets.SHOPPING, items.map { it.id.toString() })
             }
         }
+        onLocalChange()
     }
 
     override suspend fun updateAll(transform: (List<ShoppingItem>) -> List<ShoppingItem>): List<ShoppingItem> =
@@ -57,17 +65,21 @@ class RoomShoppingDataSource(
                 val current = dao.getAll().map { it.toModel() }
                 nextList = transform(current)
                 val nextIds = nextList.map { it.id.toString() }.toSet()
+                val removedIds = mutableListOf<String>()
                 current.forEach { old ->
                     if (old.id.toString() !in nextIds) {
                         dao.deleteById(old.id.toString())
+                        removedIds += old.id.toString()
                     }
                 }
                 if (nextList.isNotEmpty()) {
                     dao.upsertAll(nextList.map(ShoppingItemEntity::fromModel))
                 }
+                syncDao.recordRemoved(SyncDatasets.SHOPPING, removedIds, clock.millis())
+                syncDao.clearFor(SyncDatasets.SHOPPING, nextIds)
             }
             nextList
-        }
+        }.also { onLocalChange() }
 }
 
 class ShoppingRepository(

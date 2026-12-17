@@ -1,6 +1,7 @@
 package com.youramon.pantrymon.data
 
 import androidx.room.withTransaction
+import com.youramon.pantrymon.sync.SyncDatasets
 import com.youramon.pantrymon.data.db.PantryDao
 import com.youramon.pantrymon.data.db.PantryDatabase
 import com.youramon.pantrymon.data.db.PantryItemEntity
@@ -29,9 +30,12 @@ interface PantryDataSource {
 
 class RoomPantryDataSource(
     private val db: PantryDatabase,
-    private val dao: PantryDao = db.pantryDao()
+    private val dao: PantryDao = db.pantryDao(),
+    private val onLocalChange: () -> Unit = {},
+    private val clock: Clock = Clock.systemUTC()
 ) : PantryDataSource {
     private val mutex = Mutex()
+    private val syncDao = db.syncDao()
 
     override val items: Flow<List<PantryItem>> = dao.observeAll().map { list ->
         list.map { it.toModel() }
@@ -42,12 +46,16 @@ class RoomPantryDataSource(
     override suspend fun replaceAll(items: List<PantryItem>) {
         mutex.withLock {
             db.withTransaction {
+                val currentIds = dao.getAll().map { it.id }
                 dao.clearAll()
                 if (items.isNotEmpty()) {
                     dao.upsertAll(items.map(PantryItemEntity::fromModel))
                 }
+                syncDao.recordRemoved(SyncDatasets.PANTRY, currentIds - items.map { it.id.toString() }.toSet(), clock.millis())
+                syncDao.clearFor(SyncDatasets.PANTRY, items.map { it.id.toString() })
             }
         }
+        onLocalChange()
     }
 
     override suspend fun updateAll(transform: (List<PantryItem>) -> List<PantryItem>): List<PantryItem> =
@@ -57,17 +65,21 @@ class RoomPantryDataSource(
                 val current = dao.getAll().map { it.toModel() }
                 nextList = transform(current)
                 val nextIds = nextList.map { it.id.toString() }.toSet()
+                val removedIds = mutableListOf<String>()
                 current.forEach { old ->
                     if (old.id.toString() !in nextIds) {
                         dao.deleteById(old.id.toString())
+                        removedIds += old.id.toString()
                     }
                 }
                 if (nextList.isNotEmpty()) {
                     dao.upsertAll(nextList.map(PantryItemEntity::fromModel))
                 }
+                syncDao.recordRemoved(SyncDatasets.PANTRY, removedIds, clock.millis())
+                syncDao.clearFor(SyncDatasets.PANTRY, nextIds)
             }
             nextList
-        }
+        }.also { onLocalChange() }
 }
 
 class PantryRepository(

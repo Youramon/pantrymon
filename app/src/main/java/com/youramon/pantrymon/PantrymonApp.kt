@@ -17,6 +17,7 @@ import com.youramon.pantrymon.data.RoomSavedRecipeDataSource
 import com.youramon.pantrymon.data.RoomShoppingDataSource
 import com.youramon.pantrymon.data.SavedRecipeRepository
 import com.youramon.pantrymon.data.SettingsStore
+import com.youramon.pantrymon.data.SyncStore
 import com.youramon.pantrymon.data.ShoppingRepository
 import com.youramon.pantrymon.data.db.PantryDatabase
 import com.youramon.pantrymon.integration.HealthConnectManager
@@ -34,11 +35,13 @@ class AppContainer(app: Application) {
     val apiKeyStore: ApiKeyStore by lazy { ApiKeyStore(app) }
     val healthConnectManager: HealthConnectManager by lazy { HealthConnectManager(app) }
 
+    val syncStore: SyncStore by lazy { SyncStore(database) }
+
     val pantryRepository: PantryRepository by lazy {
-        PantryRepository(RoomPantryDataSource(database))
+        PantryRepository(RoomPantryDataSource(database, onLocalChange = syncStore::notifyLocalChange))
     }
     val shoppingRepository: ShoppingRepository by lazy {
-        ShoppingRepository(RoomShoppingDataSource(database))
+        ShoppingRepository(RoomShoppingDataSource(database, onLocalChange = syncStore::notifyLocalChange))
     }
     val chefRepository: ChefRepository by lazy {
         ChefRepository(RoomChefDataSource(database))

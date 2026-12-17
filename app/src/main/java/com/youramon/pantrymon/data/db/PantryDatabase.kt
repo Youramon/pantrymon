@@ -13,9 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ShoppingItemEntity::class,
         ChefMessageEntity::class,
         MealPlanSlotEntity::class,
-        SavedRecipeEntity::class
+        SavedRecipeEntity::class,
+        SyncTombstoneEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class PantryDatabase : RoomDatabase() {
@@ -24,6 +25,7 @@ abstract class PantryDatabase : RoomDatabase() {
     abstract fun chefMessageDao(): ChefMessageDao
     abstract fun mealPlanDao(): MealPlanDao
     abstract fun savedRecipeDao(): SavedRecipeDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         private const val DB_NAME = "pantrymon.db"
@@ -90,12 +92,27 @@ abstract class PantryDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sync_tombstones` (
+                        `dataset` TEXT NOT NULL,
+                        `id` TEXT NOT NULL,
+                        `deletedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`dataset`, `id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun create(context: Context): PantryDatabase = Room.databaseBuilder(
             context.applicationContext,
             PantryDatabase::class.java,
             DB_NAME
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
 }
