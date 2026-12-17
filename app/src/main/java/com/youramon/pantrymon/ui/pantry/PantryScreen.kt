@@ -442,6 +442,7 @@ fun PantryScreen(
         PantryItemEditorSheet(
             existing = editingItem,
             onSave = vm::saveItem,
+            onSaveBatch = vm::addBatch,
             onDelete = editingItem?.let { target -> { vm.deleteItem(target) } },
             onDismiss = { showEditor = false }
         )

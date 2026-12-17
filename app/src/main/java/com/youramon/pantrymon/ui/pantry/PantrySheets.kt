@@ -20,6 +20,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material3.Button
+import com.youramon.pantrymon.model.parseBatchLines
+import androidx.compose.ui.platform.testTag
+import androidx.compose.material3.Switch
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -221,6 +225,7 @@ private fun DraftReviewCard(
 fun PantryItemEditorSheet(
     existing: PantryItem?,
     onSave: (item: PantryItem, isNew: Boolean) -> Unit,
+    onSaveBatch: (List<String>) -> Unit = {},
     onDelete: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -240,6 +245,9 @@ fun PantryItemEditorSheet(
     var expiresOn by remember { mutableStateOf(existing?.expiresOn) }
     var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var batchMode by remember { mutableStateOf(false) }
+    var batchText by remember { mutableStateOf("") }
+    var confirmBatch by remember { mutableStateOf<List<String>?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -260,6 +268,29 @@ fun PantryItemEditorSheet(
                 style = MaterialTheme.typography.titleLarge
             )
 
+            if (existing == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.shopping_batch_toggle), modifier = Modifier.weight(1f))
+                    Switch(checked = batchMode, onCheckedChange = { batchMode = it }, modifier = Modifier.testTag("batchSwitch"))
+                }
+            }
+            if (batchMode && existing == null) {
+                OutlinedTextField(
+                    value = batchText,
+                    onValueChange = { batchText = it },
+                    placeholder = { Text(stringResource(R.string.shopping_batch_hint)) },
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth().testTag("batchField")
+                )
+                val lines = parseBatchLines(batchText)
+                Button(
+                    onClick = { confirmBatch = lines },
+                    enabled = lines.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().testTag("batchAddButton")
+                ) {
+                    Text(stringResource(R.string.shopping_quick_add_action))
+                }
+            } else {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -389,6 +420,7 @@ fun PantryItemEditorSheet(
                 Text(stringResource(R.string.common_save))
             }
 
+            }
             if (onDelete != null) {
                 TextButton(
                     onClick = {
@@ -401,6 +433,24 @@ fun PantryItemEditorSheet(
                 }
             }
         }
+    }
+
+    confirmBatch?.let { lines ->
+        AlertDialog(
+            onDismissRequest = { confirmBatch = null },
+            title = { Text(stringResource(R.string.shopping_batch_confirm_title, lines.size)) },
+            text = { Text(lines.joinToString("\n")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSaveBatch(lines)
+                    confirmBatch = null
+                    onDismiss()
+                }) { Text(stringResource(R.string.shopping_batch_ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmBatch = null }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
     }
 
     if (showDatePicker) {

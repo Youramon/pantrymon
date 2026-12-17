@@ -3,6 +3,8 @@ package com.youramon.pantrymon.ui.shopping
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,7 +68,7 @@ import com.youramon.pantrymon.ui.components.PillTag
 import com.youramon.pantrymon.ui.components.labelRes
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ShoppingScreen(container: AppContainer) {
     val vm: ShoppingViewModel = viewModel(factory = ShoppingViewModel.Factory(container))
@@ -139,7 +141,10 @@ fun ShoppingScreen(container: AppContainer) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.testTag("quickAddCard")
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -149,7 +154,13 @@ fun ShoppingScreen(container: AppContainer) {
                         OutlinedTextField(
                             value = quickInput,
                             onValueChange = { quickInput = it },
-                            placeholder = { Text(stringResource(R.string.shopping_quick_add_placeholder)) },
+                            placeholder = {
+                                Text(
+                                    stringResource(R.string.shopping_quick_add_placeholder),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(
@@ -168,7 +179,10 @@ fun ShoppingScreen(container: AppContainer) {
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             OutlinedButton(
                                 onClick = { speechLauncher.launch() },
                                 enabled = !ui.busy
@@ -190,7 +204,6 @@ fun ShoppingScreen(container: AppContainer) {
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.shopping_ai_parse_action))
                             }
-                            Spacer(Modifier.weight(1f))
                             Button(
                                 onClick = {
                                     keyboard?.hide()
@@ -202,7 +215,7 @@ fun ShoppingScreen(container: AppContainer) {
                             ) {
                                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.shopping_quick_add_action))
+                                Text(stringResource(R.string.shopping_quick_add_action), maxLines = 1)
                             }
                         }
                     }

@@ -198,6 +198,12 @@ class PantryViewModel(private val container: AppContainer) : ViewModel() {
         _ui.value = _ui.value.copy(pendingDrafts = null)
     }
 
+    fun addBatch(names: List<String>) {
+        viewModelScope.launch {
+            container.pantryRepository.addItems(names.map { PantryItemDraft(name = it) }, mergeIfMatching = false)
+        }
+    }
+
     fun saveItem(item: PantryItem, isNew: Boolean) {
         viewModelScope.launch {
             if (isNew) {

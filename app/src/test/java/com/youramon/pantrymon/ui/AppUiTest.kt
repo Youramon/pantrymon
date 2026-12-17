@@ -11,6 +11,9 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performTextInput
@@ -316,5 +319,27 @@ class AppUiTest {
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Kochpräferenzen", substring = true))
         rule.onAllNodesWithText("Kochpräferenzen", substring = true).onFirst().performClick()
         waitForText(hint, substring = true)
+    }
+
+    @Test fun pantryBatchAddAddsOneItemPerLineAfterConfirmation() {
+        rule.onAllNodesWithText("Vorrat").onFirst().performClick()
+        rule.onNodeWithText("Manuell").performScrollTo().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("batchSwitch").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("batchSwitch").performClick()
+        rule.onNodeWithTag("batchField").performTextInput("Mehl\nZucker\nSalz")
+        rule.onNodeWithTag("batchAddButton").performClick()
+        waitForText("3 Artikel hinzufügen?")
+        rule.onNodeWithText("OK").performClick()
+        rule.waitUntil(10_000) {
+            runBlocking { container.pantryRepository.snapshot() }.map { it.name }.toSet() == setOf("Mehl", "Zucker", "Salz")
+        }
+        assertTrue(runBlocking { container.pantryRepository.snapshot() }.all { it.quantity == null })
+    }
+
+    @Test fun shoppingQuickAddCardStaysCompactAndShowsAddButton() {
+        rule.onAllNodesWithText("Einkauf").onFirst().performClick()
+        rule.onNodeWithTag("quickAddButton").assertExists()
+        assertTrue(rule.onNodeWithTag("quickAddCard").getBoundsInRoot().height <= 260.dp)
+        screenshot("shopping-quick-add")
     }
 }
