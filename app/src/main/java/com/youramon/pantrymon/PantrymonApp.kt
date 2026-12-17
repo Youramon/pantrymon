@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.core.content.ContextCompat
 import com.youramon.pantrymon.ai.AiRouter
 import com.youramon.pantrymon.ai.ChefService
+import com.youramon.pantrymon.ai.collectRecentDishTitles
 import com.youramon.pantrymon.ai.MealPlanAiService
 import com.youramon.pantrymon.ai.PantryAiParser
 import com.youramon.pantrymon.data.ApiKeyStore
@@ -97,7 +98,8 @@ class AppContainer(app: Application) {
             shoppingRepository = shoppingRepository,
             chefRepository = chefRepository,
             settingsStore = settingsStore,
-            healthConnectManager = healthConnectManager
+            healthConnectManager = healthConnectManager,
+            recentDishes = { collectRecentDishTitles(savedRecipeRepository, mealPlanRepository) }
         )
     }
 

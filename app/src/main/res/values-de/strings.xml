@@ -473,4 +473,5 @@
     <string name="shopping_batch_hint">Ein Artikel pro Zeile</string>
     <string name="shopping_batch_confirm_title">%1$d Artikel hinzufügen?</string>
     <string name="shopping_batch_ok">OK</string>
+    <string name="settings_cost_hint">Je mehr du hier angibst, desto größer wird jede KI-Anfrage. Bei eigenem API-Key oder eigener Inferenz kann das die Kosten geringfügig erhöhen. Gib nur an, was dir wichtig ist.</string>
 </resources>

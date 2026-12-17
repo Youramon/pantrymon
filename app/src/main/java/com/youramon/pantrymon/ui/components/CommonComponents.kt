@@ -144,3 +144,21 @@ fun PillTag(
             .padding(horizontal = 8.dp, vertical = 4.dp)
     )
 }
+
+
+/** Small note shown on settings that enlarge every AI request (cost/token awareness). */
+@androidx.compose.runtime.Composable
+fun CostHintCard() {
+    androidx.compose.material3.Card(
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        androidx.compose.material3.Text(
+            text = androidx.compose.ui.res.stringResource(com.youramon.pantrymon.R.string.settings_cost_hint),
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = androidx.compose.ui.Modifier.padding(12.dp)
+        )
+    }
+}

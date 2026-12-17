@@ -64,6 +64,7 @@ class MealPlanAiService(
         val isGerman = Locale.getDefault().language.equals("de", ignoreCase = true)
 
         val activityNote = activityNote(profile, hcState)
+        val recentDishes = recentDishesFor(prefs, today)
 
         // Several small requests instead of one for up to 28 meals: no single reply gets long enough to
         // time out or be cut off, and whatever is done stays saved if a later request fails.
@@ -78,7 +79,8 @@ class MealPlanAiService(
                 allergens = profile.allergens,
                 today = today,
                 todayActivityNote = activityNote.takeIf { batch.any { it.dateIso == today.toString() } },
-                languageGerman = isGerman
+                languageGerman = isGerman,
+                recentDishes = recentDishes
             )
             try {
                 val meals = requestMeals(prompt, batch)
@@ -101,6 +103,10 @@ class MealPlanAiService(
         }
         return WeekPlanResult(finished.size, targetsToGenerate.size)
     }
+
+    /** Only fetched when the variety preference is on, so nothing extra is sent (or computed) otherwise. */
+    private suspend fun recentDishesFor(prefs: com.youramon.pantrymon.model.CookingPreferences, today: LocalDate): List<String> =
+        if (prefs.varietyPreference) collectRecentDishTitles(savedRecipeRepository, mealPlanRepository, today) else emptyList()
 
     private fun activityNote(profile: NutritionProfile, health: HealthConnectUiState): String? {
         val summary = profile.visibleActivity(health.todayActivity).promptSummary() ?: return null
@@ -166,7 +172,8 @@ class MealPlanAiService(
             allergens = profile.allergens,
             today = today,
             todayActivityNote = activityNote(profile, hcState).takeIf { slot.dateIso == today.toString() },
-            languageGerman = isGerman
+            languageGerman = isGerman,
+            recentDishes = recentDishesFor(prefs, today)
         )
 
         val nextMeal = requestMeals(prompt, listOf(slot)).getValue(slot.id)

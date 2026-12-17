@@ -473,4 +473,5 @@
     <string name="shopping_batch_hint">One item per line</string>
     <string name="shopping_batch_confirm_title">Add %1$d items?</string>
     <string name="shopping_batch_ok">OK</string>
+    <string name="settings_cost_hint">The more you enter here, the larger every AI request gets. With your own API key or your own inference this can slightly increase costs. Only add what matters to you.</string>
 </resources>

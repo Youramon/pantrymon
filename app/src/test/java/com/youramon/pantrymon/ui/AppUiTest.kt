@@ -304,4 +304,17 @@ class AppUiTest {
         }
         assertTrue(runBlocking { container.shoppingRepository.snapshot() }.all { it.quantity == null })
     }
+
+    @Test fun costHintIsShownInCookingPreferencesAndKitchenEquipment() {
+        val hint = "Je mehr du hier angibst"
+        rule.onAllNodesWithText("Einstellungen").onFirst().performClick()
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Küchenausstattung"))
+        rule.onNodeWithText("Küchenausstattung").performClick()
+        waitForText(hint, substring = true)
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Kochpräferenzen", substring = true))
+        rule.onAllNodesWithText("Kochpräferenzen", substring = true).onFirst().performClick()
+        waitForText(hint, substring = true)
+    }
 }

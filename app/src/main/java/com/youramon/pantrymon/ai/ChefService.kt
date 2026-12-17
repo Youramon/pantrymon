@@ -15,7 +15,9 @@ class ChefService(
     private val shoppingRepository: ShoppingRepository,
     private val chefRepository: ChefRepository,
     private val settingsStore: SettingsStore,
-    private val healthConnectManager: HealthConnectManager
+    private val healthConnectManager: HealthConnectManager,
+    /** Titles of recently cooked dishes; only called when the variety preference is on. */
+    private val recentDishes: suspend () -> List<String> = { emptyList() }
 ) {
     suspend fun sendMessage(userText: String): ChefMessage {
         val cleanText = userText.trim()
@@ -43,7 +45,8 @@ class ChefService(
             activityToday = profile.visibleActivity(hcState.todayActivity),
             pantryItems = pantryItems,
             shoppingItems = shoppingItems,
-            cookingPreferences = cookingPrefs
+            cookingPreferences = cookingPrefs,
+            recentDishes = if (cookingPrefs.varietyPreference) recentDishes() else emptyList()
         )
 
         val recentHistory = chefRepository.snapshot().takeLast(16)

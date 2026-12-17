@@ -23,7 +23,8 @@ object ChefContext {
         cookingPreferences: CookingPreferences,
         activityToday: DailyActivitySummary = DailyActivitySummary(),
         today: LocalDate = LocalDate.now(),
-        locale: Locale = Locale.getDefault()
+        locale: Locale = Locale.getDefault(),
+        recentDishes: List<String> = emptyList()
     ): String {
         val gap = NutritionGapSummary(targets = targets, consumed = consumedToday)
         val expiringCount = pantryItems.count {
@@ -71,6 +72,7 @@ object ChefContext {
             }
             if (cookingPreferences.varietyPreference) {
                 appendLine("- Variety: rotate dishes and flavors regularly.")
+                recentDishesPromptLine(recentDishes)?.let { appendLine(it) }
             }
             if (cookingPreferences.notes.isNotBlank()) {
                 appendLine("- Kitchen notes: ${cookingPreferences.notes}")

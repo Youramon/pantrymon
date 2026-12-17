@@ -42,7 +42,8 @@ object MealPlanParser {
         allergens: List<String>,
         today: LocalDate = LocalDate.now(),
         todayActivityNote: String? = null,
-        languageGerman: Boolean = Locale.getDefault().language.equals("de", ignoreCase = true)
+        languageGerman: Boolean = Locale.getDefault().language.equals("de", ignoreCase = true),
+        recentDishes: List<String> = emptyList()
     ): String {
         val locale = if (languageGerman) Locale.GERMAN else Locale.ENGLISH
         val langName = if (languageGerman) "German" else "English"
@@ -59,7 +60,7 @@ object MealPlanParser {
             appendLine("- Reuse perishable pantry ingredients across the week (especially items expiring soon) to minimize food waste.")
             appendLine("- Avoid duplicate dishes across the week unless explicitly requested.")
             appendLine()
-            appendDailyTargetsAndPrefs(this, targets, preferences, allergens)
+            appendDailyTargetsAndPrefs(this, targets, preferences, allergens, recentDishes)
             todayActivityNote?.let {
                 appendLine("## Activity Today (${today.format(DateTimeFormatter.ISO_LOCAL_DATE)} only, other days keep the normal target)")
                 appendLine("- $it")
@@ -116,7 +117,8 @@ object MealPlanParser {
         allergens: List<String>,
         today: LocalDate = LocalDate.now(),
         todayActivityNote: String? = null,
-        languageGerman: Boolean = Locale.getDefault().language.equals("de", ignoreCase = true)
+        languageGerman: Boolean = Locale.getDefault().language.equals("de", ignoreCase = true),
+        recentDishes: List<String> = emptyList()
     ): String {
         val locale = if (languageGerman) Locale.GERMAN else Locale.ENGLISH
         val langName = if (languageGerman) "German" else "English"
@@ -131,7 +133,7 @@ object MealPlanParser {
             appendLine("Language: Write title, summary, and ingredient names in $langName.")
             appendLine("IMPORTANT: Omit step-by-step cooking instructions (compact Variante 1 format). All amounts & macros MUST be per 1 serving.")
             appendLine()
-            appendDailyTargetsAndPrefs(this, targets, preferences, allergens)
+            appendDailyTargetsAndPrefs(this, targets, preferences, allergens, recentDishes)
             todayActivityNote?.let {
                 appendLine("## Activity Today (${today.format(DateTimeFormatter.ISO_LOCAL_DATE)} only, other days keep the normal target)")
                 appendLine("- $it")
@@ -341,7 +343,8 @@ object MealPlanParser {
         sb: StringBuilder,
         targets: DailyNutritionTargets,
         preferences: CookingPreferences,
-        allergens: List<String>
+        allergens: List<String>,
+        recentDishes: List<String> = emptyList()
     ) {
         sb.appendLine("## Daily Nutrition Targets")
         sb.appendLine("- Target per full day: ~${targets.calories} kcal, ${targets.protein}g protein, ${targets.carbs}g carbs, ${targets.fat}g fat, ${targets.fiber.roundToInt()}g fiber")
@@ -356,6 +359,9 @@ object MealPlanParser {
         }
         if (allergens.isNotEmpty()) {
             sb.appendLine("- Allergens (STRICTLY AVOID): ${allergens.joinToString(", ")}")
+        }
+        if (preferences.varietyPreference) {
+            recentDishesPromptLine(recentDishes)?.let { sb.appendLine(it) }
         }
         if (preferences.notes.isNotBlank()) {
             sb.appendLine("- Kitchen notes: ${preferences.notes}")
