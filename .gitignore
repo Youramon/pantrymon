@@ -16,3 +16,4 @@ keystore.properties
 *.apk
 *.aab
 app/schemas/*.json~
+.superpowers/

@@ -190,3 +190,21 @@
 - [ ] **Step 1:** README und PROGRESS aktualisieren (Limitationen: Uhren, keine Hintergrundsync, Klartext im LAN, Duplikate bei gleichzeitigem Offline-Anlegen).
 - [ ] **Step 2: Verifikation:** `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` → exit code 0; `python3 -m unittest discover -s server/tests` → OK. Ergebnis in `PROGRESS.md` als „Not yet tested on a device" vermerken.
 - [ ] **Step 3: Commit** `git commit -m "Document sync and update progress"`
+
+---
+
+### Task 9: Kosten-Hinweis und Koch-Historie für die KI (Nutzerwunsch während der Umsetzung)
+
+**Files:**
+- Modify: `ui/settings/CookingPreferencesScreen.kt`, `ui/settings/KitchenEquipmentScreen.kt` (Hinweiskarte), `ai/ChefContext.kt`, `ai/MealPlanAiService.kt` (Historie), `res/values*/strings.xml`
+- Test: `app/src/test/java/com/youramon/pantrymon/RecentDishesPromptTest.kt`, Erweiterung `ui/AppUiTest.kt`
+
+**Interfaces:**
+- Produces: `fun recentDishesPromptLine(titles: List<String>, max: Int = 8): String?` in `ai/ChefContext.kt` (null bei leerer Liste; Titel dedupliziert, getrimmt, auf `max` begrenzt, Format `- Recently cooked (avoid repeating, suggest new ideas): A, B, C`).
+- Quelle der Titel: zuletzt gekochte `SavedRecipe` (`lastCookedAt`) plus Wochenplan-Slots mit `cooked = true`, neueste zuerst. Nur wenn `varietyPreference` an ist.
+
+- [ ] **Step 1: Tests:** `emptyHistoryYieldsNull`, `dedupesTrimsAndCapsAtEight`, `lineOmittedWhenVarietyOff` (Prompt-Builder), UI: Hinweistext (`settings_cost_hint`) in Kochpräferenzen und Küchenausstattung sichtbar.
+- [ ] **Step 2: Fehlschlag erwarten.**
+- [ ] **Step 3: Implementieren;** Hinweis: „Je mehr du hier angibst, desto größer wird jede KI-Anfrage – bei eigenem API-Key können dadurch geringfügig höhere Kosten entstehen. Gib nur an, was dir wichtig ist." (en analog). Historie kompakt halten (nur Titel).
+- [ ] **Step 4: Tests → PASS.**
+- [ ] **Step 5: Commit** `git commit -m "Add cost hint and recent-dishes history for AI prompts"`

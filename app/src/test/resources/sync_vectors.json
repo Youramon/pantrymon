@@ -1,0 +1,335 @@
+[
+ {
+  "name": "newer update wins",
+  "a": {
+   "v": 1,
+   "device": "",
+   "pantry": [
+    {
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "name": "Milch",
+     "addedAt": 1799999998000,
+     "updatedAt": 1799999998000
+    }
+   ],
+   "shopping": [],
+   "tombstones": []
+  },
+  "b": {
+   "v": 1,
+   "device": "",
+   "pantry": [
+    {
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "name": "Hafermilch",
+     "addedAt": 1799999999000,
+     "updatedAt": 1799999999000
+    }
+   ],
+   "shopping": [],
+   "tombstones": []
+  },
+  "now": 1800000000000,
+  "expected": {
+   "v": 1,
+   "device": "",
+   "pantry": [
+    {
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "name": "Hafermilch",
+     "addedAt": 1799999999000,
+     "updatedAt": 1799999999000
+    }
+   ],
+   "shopping": [],
+   "tombstones": []
+  }
+ },
+ {
+  "name": "tombstone beats older update",
+  "a": {
+   "v": 1,
+   "device": "",
+   "pantry": [
+    {
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "name": "Milch",
+     "addedAt": 1799999998000,
+     "updatedAt": 1799999998000
+    }
+   ],
+   "shopping": [],
+   "tombstones": []
+  },
+  "b": {
+   "v": 1,
+   "device": "",
+   "pantry": [],
+   "shopping": [],
+   "tombstones": [
+    {
+     "dataset": "pantry",
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "at": 1799999999000
+    }
+   ]
+  },
+  "now": 1800000000000,
+  "expected": {
+   "v": 1,
+   "device": "",
+   "pantry": [],
+   "shopping": [],
+   "tombstones": [
+    {
+     "dataset": "pantry",
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "at": 1799999999000
+    }
+   ]
+  }
+ },
+ {
+  "name": "update revives older tombstone",
+  "a": {
+   "v": 1,
+   "device": "",
+   "pantry": [
+    {
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "name": "Milch",
+     "addedAt": 1799999999000,
+     "updatedAt": 1799999999000
+    }
+   ],
+   "shopping": [],
+   "tombstones": []
+  },
+  "b": {
+   "v": 1,
+   "device": "",
+   "pantry": [],
+   "shopping": [],
+   "tombstones": [
+    {
+     "dataset": "pantry",
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "at": 1799999998000
+    }
+   ]
+  },
+  "now": 1800000000000,
+  "expected": {
+   "v": 1,
+   "device": "",
+   "pantry": [
+    {
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "name": "Milch",
+     "addedAt": 1799999999000,
+     "updatedAt": 1799999999000
+    }
+   ],
+   "shopping": [],
+   "tombstones": []
+  }
+ },
+ {
+  "name": "tie goes to tombstone",
+  "a": {
+   "v": 1,
+   "device": "",
+   "pantry": [
+    {
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "name": "Milch",
+     "addedAt": 1799999999000,
+     "updatedAt": 1799999999000
+    }
+   ],
+   "shopping": [],
+   "tombstones": []
+  },
+  "b": {
+   "v": 1,
+   "device": "",
+   "pantry": [],
+   "shopping": [],
+   "tombstones": [
+    {
+     "dataset": "pantry",
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "at": 1799999999000
+    }
+   ]
+  },
+  "now": 1800000000000,
+  "expected": {
+   "v": 1,
+   "device": "",
+   "pantry": [],
+   "shopping": [],
+   "tombstones": [
+    {
+     "dataset": "pantry",
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "at": 1799999999000
+    }
+   ]
+  }
+ },
+ {
+  "name": "old tombstone pruned",
+  "a": {
+   "v": 1,
+   "device": "",
+   "pantry": [],
+   "shopping": [],
+   "tombstones": [
+    {
+     "dataset": "shopping",
+     "id": "bbbbbbbb-0000-0000-0000-000000000002",
+     "at": 1794729600000
+    }
+   ]
+  },
+  "b": {
+   "v": 1,
+   "device": "",
+   "pantry": [],
+   "shopping": [],
+   "tombstones": []
+  },
+  "now": 1800000000000,
+  "expected": {
+   "v": 1,
+   "device": "",
+   "pantry": [],
+   "shopping": [],
+   "tombstones": []
+  }
+ },
+ {
+  "name": "datasets are independent",
+  "a": {
+   "v": 1,
+   "device": "",
+   "pantry": [
+    {
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "name": "Reis",
+     "addedAt": 1799999999990,
+     "updatedAt": 1799999999990
+    }
+   ],
+   "shopping": [
+    {
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "name": "Reis kaufen",
+     "createdAt": 1799999999980,
+     "updatedAt": 1799999999980
+    }
+   ],
+   "tombstones": []
+  },
+  "b": {
+   "v": 1,
+   "device": "",
+   "pantry": [],
+   "shopping": [],
+   "tombstones": [
+    {
+     "dataset": "shopping",
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "at": 1799999999995
+    }
+   ]
+  },
+  "now": 1800000000000,
+  "expected": {
+   "v": 1,
+   "device": "",
+   "pantry": [
+    {
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "name": "Reis",
+     "addedAt": 1799999999990,
+     "updatedAt": 1799999999990
+    }
+   ],
+   "shopping": [],
+   "tombstones": [
+    {
+     "dataset": "shopping",
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "at": 1799999999995
+    }
+   ]
+  }
+ },
+ {
+  "name": "union of disjoint ids sorted",
+  "a": {
+   "v": 1,
+   "device": "",
+   "pantry": [
+    {
+     "id": "cccccccc-0000-0000-0000-000000000003",
+     "name": "C",
+     "addedAt": 1799999999999,
+     "updatedAt": 1799999999999
+    }
+   ],
+   "shopping": [],
+   "tombstones": []
+  },
+  "b": {
+   "v": 1,
+   "device": "",
+   "pantry": [],
+   "shopping": [
+    {
+     "id": "bbbbbbbb-0000-0000-0000-000000000002",
+     "name": "B",
+     "createdAt": 1799999999999,
+     "updatedAt": 1799999999999
+    }
+   ],
+   "tombstones": [
+    {
+     "dataset": "pantry",
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "at": 1799999999997
+    }
+   ]
+  },
+  "now": 1800000000000,
+  "expected": {
+   "v": 1,
+   "device": "",
+   "pantry": [
+    {
+     "id": "cccccccc-0000-0000-0000-000000000003",
+     "name": "C",
+     "addedAt": 1799999999999,
+     "updatedAt": 1799999999999
+    }
+   ],
+   "shopping": [
+    {
+     "id": "bbbbbbbb-0000-0000-0000-000000000002",
+     "name": "B",
+     "createdAt": 1799999999999,
+     "updatedAt": 1799999999999
+    }
+   ],
+   "tombstones": [
+    {
+     "dataset": "pantry",
+     "id": "aaaaaaaa-0000-0000-0000-000000000001",
+     "at": 1799999999997
+    }
+   ]
+  }
+ }
+]
