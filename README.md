@@ -15,6 +15,15 @@ Local-first Android companion app for **Pantry Inventory**, **Shopping List**, *
 - **My recipes** (Settings, AI Chef, or planner menu): save suggestions, search them, scale servings, cook them with pantry deduction, put missing ingredients on the shopping list, and see how often you cooked them.
 - **Export** any recipe as schema.org/Recipe JSON, or open it directly in [OpenCook](https://github.com/oliexdev/openCook).
 
+## Sync between devices
+Pantry and shopping list can be kept in sync across the devices of a household (Settings → Sync) — no account, no cloud:
+- **Same Wi-Fi:** devices find each other automatically (NSD) while the app is open; you can also add `ip:port` manually.
+- **Self-hosted server (optional):** `server/` contains a tiny Python server (Docker Compose included) for syncing outside your home network, see [server/README.md](server/README.md).
+- Create a household on one device, share the code, join on the others. Per item, the most recent change wins; deletions propagate.
+- Limits: sync only runs while the app is open; requests are signed but not encrypted on the local network (use a TLS proxy for the server); device clocks should be roughly correct (±5 min).
+
+The shopping list's manual "+" editor also supports adding many items at once (one per line).
+
 The app is available in English and German (Settings → Language), with light/dark mode and a choice of color themes, a custom hue, or wallpaper colors (Settings → Appearance).
 
 ## Building
