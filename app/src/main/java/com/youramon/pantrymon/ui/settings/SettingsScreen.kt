@@ -340,6 +340,7 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                        ThemeColorPicker(selected = ui.themeColor, onSelect = vm::setThemeColor)
                     }
                 }
             }

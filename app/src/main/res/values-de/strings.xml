@@ -369,4 +369,17 @@
     <string name="recipes_fewer_servings">Weniger Portionen</string>
     <string name="recipes_more_servings">Mehr Portionen</string>
     <string name="recipes_servings">Portionen: %1$s</string>
+
+    <string name="settings_color_label">Farbe: %1$s</string>
+    <string name="color_green">Grün</string>
+    <string name="color_teal">Türkis</string>
+    <string name="color_blue">Blau</string>
+    <string name="color_purple">Lila</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_red">Rot</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_gray">Grau</string>
+    <string name="color_dynamic">Passend zum Hintergrundbild</string>
+    <string name="color_custom">Eigene Farbe</string>
+    <string name="color_custom_slider">Farbton wählen</string>
 </resources>

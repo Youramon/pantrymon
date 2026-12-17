@@ -369,4 +369,17 @@
     <string name="recipes_fewer_servings">Fewer servings</string>
     <string name="recipes_more_servings">More servings</string>
     <string name="recipes_servings">Servings: %1$s</string>
+
+    <string name="settings_color_label">Color: %1$s</string>
+    <string name="color_green">Green</string>
+    <string name="color_teal">Teal</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_red">Red</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_gray">Gray</string>
+    <string name="color_dynamic">Match wallpaper</string>
+    <string name="color_custom">Custom color</string>
+    <string name="color_custom_slider">Choose hue</string>
 </resources>

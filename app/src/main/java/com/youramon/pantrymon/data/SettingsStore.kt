@@ -14,6 +14,7 @@ import com.youramon.pantrymon.model.AiSettings
 import com.youramon.pantrymon.model.ChefPreferenceProposal
 import com.youramon.pantrymon.model.CookingPreferences
 import com.youramon.pantrymon.model.NutritionProfile
+import com.youramon.pantrymon.model.ThemeColor
 import com.youramon.pantrymon.model.ThemeMode
 import com.youramon.pantrymon.model.WeeklyPlanTemplate
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +67,10 @@ class SettingsStore(context: Context) {
                 runCatching { ThemeMode.valueOf(raw) }.getOrNull()
             } ?: ThemeMode.SYSTEM
         }
+        .distinctUntilChanged()
+
+    val themeColor: Flow<ThemeColor> = ds.data
+        .map { prefs -> ThemeColor.decode(prefs[Keys.THEME_COLOR]) }
         .distinctUntilChanged()
 
     val weeklyPlanTemplate: Flow<WeeklyPlanTemplate> = ds.data
@@ -134,11 +139,16 @@ class SettingsStore(context: Context) {
         ds.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
+    suspend fun setThemeColor(color: ThemeColor) {
+        ds.edit { it[Keys.THEME_COLOR] = color.encode() }
+    }
+
     private object Keys {
         val NUTRITION_PROFILE = stringPreferencesKey("nutrition_profile_v1")
         val COOKING_PREFERENCES = stringPreferencesKey("cooking_preferences_v1")
         val AI_SETTINGS = stringPreferencesKey("ai_settings_v1")
         val THEME_MODE = stringPreferencesKey("theme_mode_v1")
+        val THEME_COLOR = stringPreferencesKey("theme_color_v1")
         val WEEKLY_PLAN_TEMPLATE = stringPreferencesKey("weekly_plan_template_v1")
     }
 

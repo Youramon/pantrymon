@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.inspector.WindowInspector
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.core.os.LocaleListCompat
 import androidx.test.core.app.ApplicationProvider
 import com.youramon.pantrymon.AppContainer
@@ -30,11 +33,16 @@ import com.youramon.pantrymon.model.MealSlotType
 import com.youramon.pantrymon.model.PantryItemDraft
 import com.youramon.pantrymon.model.PlannedIngredient
 import com.youramon.pantrymon.model.PlannedMeal
+import com.youramon.pantrymon.model.ThemeColor
+import com.youramon.pantrymon.model.ThemePalette
+import com.youramon.pantrymon.ui.theme.dynamicColorsAvailable
 import com.youramon.pantrymon.ui.planner.PlannerUiState
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
@@ -55,6 +63,11 @@ class AppUiTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val container: AppContainer
         get() = ApplicationProvider.getApplicationContext<PantrymonApp>().container
+
+    /** The app shows nothing until the theme is loaded. */
+    @Before fun waitForApp() = rule.waitUntil(10_000) {
+        rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+    }
 
     /** AppCompat keeps the language in a static field, which would leak into the next test. */
     @After fun resetLanguage() = rule.runOnUiThread {
@@ -125,6 +138,40 @@ class AppUiTest {
         val connection = URL(started!!.getStringExtra(Intent.EXTRA_TEXT)).openConnection() as HttpURLConnection
         val page = connection.inputStream.use { it.readBytes() }.decodeToString()
         assertTrue(page, "Linsen-Bolognese" in page && "Linsen 20 Minuten kochen." in page)
+    }
+
+    @Test fun themeColorCanBeChanged() {
+        rule.onAllNodesWithText("Einstellungen").onFirst().performClick()
+        val list = rule.onAllNodes(hasScrollToNodeAction()).onFirst()
+        list.performScrollToNode(hasText("Farbe: Grün"))
+        screenshot("color-green")
+        rule.onNodeWithContentDescription("Blau").performClick()
+        waitForText("Farbe: Blau")
+        screenshot("color-blue")
+        rule.onNodeWithContentDescription("Eigene Farbe").performClick()
+        waitForText("Farbe: Eigene Farbe")
+        rule.onNodeWithContentDescription("Farbton wählen")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(300f) }
+        rule.waitUntil(5_000) {
+            rule.waitForIdle() // lets the save, which starts on the main thread, finish
+            runBlocking { container.settingsStore.themeColor.first() } == ThemeColor(ThemePalette.CUSTOM, 300)
+        }
+        screenshot("color-custom")
+        rule.onNodeWithText("Dunkel").performClick()
+        val wallpaper = "Passend zum Hintergrundbild"
+        if (!dynamicColorsAvailable) rule.onNodeWithContentDescription(wallpaper).assertDoesNotExist()
+        listOfNotNull("Orange", "Rot", "Grau", wallpaper.takeIf { dynamicColorsAvailable }, "Grün").forEach { name ->
+            rule.onNodeWithContentDescription(name).performClick()
+            waitForText("Farbe: $name")
+            screenshot("color-dark-$name")
+        }
+        if (dynamicColorsAvailable) {
+            rule.onNodeWithText("Hell").performClick()
+            rule.onNodeWithContentDescription(wallpaper).performClick()
+            waitForText("Farbe: $wallpaper")
+            screenshot("color-light-wallpaper")
+        }
     }
 
     @Test fun chatRecipeIsSavedCookedAndRestocked() {

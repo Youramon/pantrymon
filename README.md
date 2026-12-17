@@ -12,7 +12,7 @@ Local-first Android companion app for **Pantry Inventory**, **Shopping List**, *
 - **My recipes** (Settings, AI Chef, or planner menu): save suggestions, search them, scale servings, cook them with pantry deduction, put missing ingredients on the shopping list, and see how often you cooked them.
 - **Export** any recipe as schema.org/Recipe JSON, or open it directly in [OpenCook](https://github.com/oliexdev/openCook).
 
-The app is available in English and German (Settings → Language).
+The app is available in English and German (Settings → Language), with light/dark mode and a choice of color themes, a custom hue, or wallpaper colors (Settings → Appearance).
 
 ## Building
 

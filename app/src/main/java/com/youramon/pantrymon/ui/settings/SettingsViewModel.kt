@@ -12,6 +12,7 @@ import com.youramon.pantrymon.model.AiSettings
 import com.youramon.pantrymon.model.CookingPreferences
 import com.youramon.pantrymon.model.DailyNutritionTargets
 import com.youramon.pantrymon.model.NutritionProfile
+import com.youramon.pantrymon.model.ThemeColor
 import com.youramon.pantrymon.model.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +26,7 @@ data class SettingsUiState(
     val cookingPreferences: CookingPreferences = CookingPreferences(),
     val aiSettings: AiSettings = AiSettings(),
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeColor: ThemeColor = ThemeColor(),
     val healthState: HealthConnectUiState = HealthConnectUiState(),
     val computedTargets: DailyNutritionTargets = NutritionProfile().computeTargets(),
     val hasApiKeyForSelected: Boolean = false,
@@ -40,7 +42,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         container.settingsStore.aiSettings,
         container.settingsStore.themeMode,
         container.healthConnectManager.state,
-        keyVersion
+        keyVersion,
+        container.settingsStore.themeColor
     ) { arr ->
         val profile = arr[0] as NutritionProfile
         val cooking = arr[1] as CookingPreferences
@@ -52,6 +55,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             cookingPreferences = cooking,
             aiSettings = ai,
             themeMode = theme,
+            themeColor = arr[6] as ThemeColor,
             healthState = hc,
             computedTargets = profile.computeTargets(
                 healthWeightKg = hc.bodyMetrics.weightKg,
@@ -112,6 +116,12 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             container.settingsStore.setThemeMode(mode)
+        }
+    }
+
+    fun setThemeColor(color: ThemeColor) {
+        viewModelScope.launch {
+            container.settingsStore.setThemeColor(color)
         }
     }
 
