@@ -478,4 +478,9 @@
     <string name="cooking_servings_subtitle">Für so viele Personen wird standardmäßig gekocht</string>
     <string name="cooking_eating_out_title">Auch Essen gehen vorschlagen</string>
     <string name="cooking_eating_out_subtitle">Gelegentlich Döner, Wrap oder Fast Food statt Kochen</string>
+    <string name="cooking_pantry_only_title">Nur vorhandene Zutaten verwenden</string>
+    <string name="cooking_pantry_only_subtitle">Schlägt nur Gerichte aus deinem Vorrat vor – keine neuen Zutaten oder Einkaufsvorschläge (bald Ablaufendes hat immer höchste Priorität)</string>
+    <string name="cooking_pantry_limit_title">Zutaten-Limit für KI-Anfragen</string>
+    <string name="cooking_pantry_limit_subtitle">Aus sendet alle Vorratszutaten. An sendet nur die am ehesten ablaufenden Zutaten, um Tokens &amp; Kosten zu sparen.</string>
+    <string name="cooking_pantry_limit_count_label">Max. Zutaten (bald ablaufende zuerst): %1$d</string>
 </resources>

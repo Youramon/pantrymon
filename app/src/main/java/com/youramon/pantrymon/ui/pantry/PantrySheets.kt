@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,12 +32,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +53,7 @@ import com.youramon.pantrymon.model.PantryItem
 import com.youramon.pantrymon.model.PantryItemDraft
 import com.youramon.pantrymon.model.PantryLocation
 import com.youramon.pantrymon.model.PantryUnits
+import com.youramon.pantrymon.ui.components.PantrymonBottomSheet
 import com.youramon.pantrymon.ui.components.labelRes
 import java.time.Instant
 import java.time.LocalDate
@@ -67,7 +65,7 @@ import kotlin.math.round
 
 private val QuickUnits = listOf("g", "kg", "ml", "l", "pcs", "cans", "pack")
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PantryDraftReviewSheet(
     drafts: List<PantryItemDraft>,
@@ -76,14 +74,9 @@ fun PantryDraftReviewSheet(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val selectedCount = drafts.count { it.selected && it.name.isNotBlank() }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    PantrymonBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -105,7 +98,7 @@ fun PantryDraftReviewSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp)
+                    .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -193,7 +186,9 @@ private fun DraftReviewCard(
                 )
             }
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 PantryLocation.entries.forEach { loc ->
@@ -209,7 +204,9 @@ private fun DraftReviewCard(
                 onChange = { onUpdate(draft.copy(expiresOn = it)) }
             )
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 PantryCategory.entries.forEach { cat ->
@@ -233,7 +230,6 @@ fun PantryItemEditorSheet(
     onDelete: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var qtyText by remember {
         mutableStateOf(
@@ -253,11 +249,7 @@ fun PantryItemEditorSheet(
     var batchText by remember { mutableStateOf("") }
     var confirmBatch by remember { mutableStateOf<List<String>?>(null) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    PantrymonBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -336,7 +328,9 @@ fun PantryItemEditorSheet(
 
             Text(stringResource(R.string.pantry_field_location), fontWeight = FontWeight.Medium)
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 PantryLocation.entries.forEach { loc ->
@@ -350,7 +344,9 @@ fun PantryItemEditorSheet(
 
             Text(stringResource(R.string.pantry_field_category), fontWeight = FontWeight.Medium)
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 PantryCategory.entries.forEach { cat ->
@@ -363,10 +359,9 @@ fun PantryItemEditorSheet(
             }
 
             Text(stringResource(R.string.pantry_field_expiry), fontWeight = FontWeight.Medium)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 FilterChip(
                     selected = expiresOn == null,
@@ -486,16 +481,16 @@ fun PantryItemEditorSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ExpiryChips(expiresOn: String?, onChange: (String?) -> Unit) {
     var showPicker by remember { mutableStateOf(false) }
     val presets = listOf(3L, 7L, 14L, 30L)
     fun target(days: Long) = LocalDate.now().plusDays(days).format(DateTimeFormatter.ISO_LOCAL_DATE)
     Text(stringResource(R.string.pantry_field_expiry), style = MaterialTheme.typography.labelMedium)
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         FilterChip(selected = expiresOn == null, onClick = { onChange(null) }, label = { Text(stringResource(R.string.pantry_expiry_none)) })
         presets.forEach { d ->
@@ -504,11 +499,15 @@ private fun ExpiryChips(expiresOn: String?, onChange: (String?) -> Unit) {
         FilterChip(
             selected = expiresOn != null && presets.none { target(it) == expiresOn },
             onClick = { showPicker = true },
+            leadingIcon = { Icon(Icons.Filled.CalendarToday, contentDescription = null) },
             label = { Text(expiresOn ?: stringResource(R.string.pantry_expiry_pick_date)) }
         )
     }
     if (showPicker) {
-        val state = rememberDatePickerState()
+        val initialMillis = expiresOn?.let { raw ->
+            runCatching { LocalDate.parse(raw).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+        } ?: System.currentTimeMillis()
+        val state = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
         DatePickerDialog(
             onDismissRequest = { showPicker = false },
             confirmButton = {
@@ -517,7 +516,10 @@ private fun ExpiryChips(expiresOn: String?, onChange: (String?) -> Unit) {
                         onChange(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE))
                     }
                     showPicker = false
-                }) { Text(stringResource(R.string.common_save)) }
+                }) { Text(stringResource(R.string.common_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         ) { DatePicker(state = state) }
     }

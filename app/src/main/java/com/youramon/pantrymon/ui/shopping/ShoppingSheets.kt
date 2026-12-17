@@ -12,20 +12,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Switch
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +40,7 @@ import com.youramon.pantrymon.model.PantryLocation
 import com.youramon.pantrymon.model.PantryUnits
 import com.youramon.pantrymon.model.ShoppingItem
 import com.youramon.pantrymon.model.parseBatchLines
+import com.youramon.pantrymon.ui.components.PantrymonBottomSheet
 import com.youramon.pantrymon.ui.components.labelRes
 import java.util.Locale
 import kotlin.math.abs
@@ -51,7 +48,7 @@ import kotlin.math.round
 
 private val QuickUnits = listOf("g", "kg", "ml", "l", "pcs", "cans", "pack")
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShoppingItemEditorSheet(
     existing: ShoppingItem?,
@@ -60,7 +57,6 @@ fun ShoppingItemEditorSheet(
     onDelete: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var qtyText by remember {
         mutableStateOf(
@@ -78,11 +74,7 @@ fun ShoppingItemEditorSheet(
     var batchText by remember { mutableStateOf("") }
     var confirmBatch by remember { mutableStateOf<List<String>?>(null) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    PantrymonBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -154,7 +146,9 @@ fun ShoppingItemEditorSheet(
             }
             Text(stringResource(R.string.pantry_field_category), fontWeight = FontWeight.Medium)
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 PantryCategory.entries.forEach { cat ->
@@ -167,7 +161,9 @@ fun ShoppingItemEditorSheet(
             }
             Text(stringResource(R.string.shopping_target_location), fontWeight = FontWeight.Medium)
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 PantryLocation.entries.forEach { loc ->

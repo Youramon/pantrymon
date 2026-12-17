@@ -47,7 +47,7 @@ object MealPlanParser {
     ): String {
         val locale = if (languageGerman) Locale.GERMAN else Locale.ENGLISH
         val langName = if (languageGerman) "German" else "English"
-        val sortedPantry = sortPantryForPrompt(pantryItems, today)
+        val sortedPantry = preferences.selectPantryItemsForAi(pantryItems, today)
 
         return buildString {
             appendLine("You are Pantrymon AI Meal Planner. Plan meals for the requested slots.")
@@ -66,7 +66,7 @@ object MealPlanParser {
                 appendLine("- $it")
                 appendLine()
             }
-            appendPantrySection(this, sortedPantry, today)
+            appendPantrySection(this, sortedPantry, pantryItems.size, today)
 
             if (alreadyPlannedSlots.isNotEmpty()) {
                 appendLine("## Already Planned in This Week (balance macros and share ingredients with these)")
@@ -122,7 +122,7 @@ object MealPlanParser {
     ): String {
         val locale = if (languageGerman) Locale.GERMAN else Locale.ENGLISH
         val langName = if (languageGerman) "German" else "English"
-        val sortedPantry = sortPantryForPrompt(pantryItems, today)
+        val sortedPantry = preferences.selectPantryItemsForAi(pantryItems, today)
         val combinedHint = listOfNotNull(
             targetSlot.userPrompt?.trim()?.takeIf { it.isNotEmpty() },
             extraHint?.trim()?.takeIf { it.isNotEmpty() }
@@ -139,7 +139,7 @@ object MealPlanParser {
                 appendLine("- $it")
                 appendLine()
             }
-            appendPantrySection(this, sortedPantry, today)
+            appendPantrySection(this, sortedPantry, pantryItems.size, today)
 
             if (sameDayOtherSlots.isNotEmpty()) {
                 appendLine("## Other Meals on ${formattedDayLabel(targetSlot.dateIso, locale)}")
@@ -366,6 +366,11 @@ object MealPlanParser {
         if (preferences.includeEatingOut) {
             sb.appendLine("- Eating out allowed: for at most one or two slots per week where it fits, the dish may be an eating-out option (doner, falafel/jufka, chicken wrap, burger, etc.) instead of a home-cooked meal; give a rough kcal/macro estimate and a short ingredients list of its main components.")
         }
+        if (preferences.pantryOnlyMode) {
+            sb.appendLine("- Pantry-only mode (STRICT): ONLY plan dishes using ingredients already listed in the Available Pantry Inventory below (plus basic water/salt/pepper). Do NOT include any new ingredients that need to be bought. Give HIGHEST priority to items expiring soon.")
+        } else {
+            sb.appendLine("- Ingredient priority: Prefer ingredients already in the Available Pantry Inventory below — giving HIGHEST priority to items expiring soon — while new ingredients may be added when helpful for variety or nutrition targets.")
+        }
         if (preferences.varietyPreference) {
             recentDishesPromptLine(recentDishes)?.let { sb.appendLine(it) }
         }
@@ -383,9 +388,15 @@ object MealPlanParser {
     private fun appendPantrySection(
         sb: StringBuilder,
         sortedPantry: List<PantryItem>,
+        totalPantryCount: Int,
         today: LocalDate
     ) {
-        sb.appendLine("## Available Pantry Inventory (${sortedPantry.size} shown)")
+        val header = if (sortedPantry.size < totalPantryCount) {
+            "## Available Pantry Inventory (top ${sortedPantry.size} of $totalPantryCount soonest-expiring items)"
+        } else {
+            "## Available Pantry Inventory (${sortedPantry.size} shown)"
+        }
+        sb.appendLine(header)
         if (sortedPantry.isEmpty()) {
             sb.appendLine("- (Pantry is currently empty)")
         } else {
@@ -403,12 +414,6 @@ object MealPlanParser {
         }
         sb.appendLine()
     }
-
-    private fun sortPantryForPrompt(items: List<PantryItem>, today: LocalDate): List<PantryItem> =
-        items.sortedWith(
-            compareBy<PantryItem> { it.daysUntilExpiry(today) ?: Long.MAX_VALUE }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-        ).take(80)
 
     private fun formattedDayLabel(dateIso: String, locale: Locale): String = runCatching {
         val date = LocalDate.parse(dateIso, DateTimeFormatter.ISO_LOCAL_DATE)

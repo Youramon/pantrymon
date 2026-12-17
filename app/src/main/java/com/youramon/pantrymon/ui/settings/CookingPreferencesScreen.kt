@@ -333,6 +333,99 @@ fun CookingPreferencesScreen(
                                 modifier = Modifier.testTag("eatingOutSwitch")
                             )
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.cooking_pantry_only_title), fontWeight = FontWeight.Medium)
+                                Text(
+                                    stringResource(R.string.cooking_pantry_only_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = draft.pantryOnlyMode,
+                                onCheckedChange = { draft = draft.copy(pantryOnlyMode = it) },
+                                modifier = Modifier.testTag("pantryOnlySwitch")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.cooking_pantry_limit_title), fontWeight = FontWeight.Medium)
+                                Text(
+                                    stringResource(R.string.cooking_pantry_limit_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = draft.maxPantryItemsForAi != null,
+                                onCheckedChange = { enabled ->
+                                    draft = draft.copy(
+                                        maxPantryItemsForAi = if (enabled) {
+                                            draft.maxPantryItemsForAi ?: CookingPreferences.DEFAULT_PANTRY_ITEMS_LIMIT
+                                        } else {
+                                            null
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.testTag("pantryLimitSwitch")
+                            )
+                        }
+                        draft.maxPantryItemsForAi?.let { currentLimit ->
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = stringResource(R.string.cooking_pantry_limit_count_label, currentLimit),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    CookingPreferences.PresetPantryItemLimits.forEach { preset ->
+                                        FilterChip(
+                                            selected = currentLimit == preset,
+                                            onClick = { draft = draft.copy(maxPantryItemsForAi = preset) },
+                                            label = { Text("$preset") }
+                                        )
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            draft = draft.copy(
+                                                maxPantryItemsForAi = (currentLimit - 5).coerceAtLeast(
+                                                    CookingPreferences.MIN_PANTRY_ITEMS_LIMIT
+                                                )
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("pantryLimitMinus")
+                                    ) { Text("−") }
+                                    Text(
+                                        text = "$currentLimit",
+                                        modifier = Modifier
+                                            .padding(horizontal = 12.dp)
+                                            .testTag("pantryLimitValue"),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            draft = draft.copy(
+                                                maxPantryItemsForAi = (currentLimit + 5).coerceAtMost(
+                                                    CookingPreferences.MAX_PANTRY_ITEMS_LIMIT
+                                                )
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("pantryLimitPlus")
+                                    ) { Text("+") }
+                                }
+                            }
+                        }
                         OutlinedTextField(
                             value = draft.notes,
                             onValueChange = { draft = draft.copy(notes = it) },

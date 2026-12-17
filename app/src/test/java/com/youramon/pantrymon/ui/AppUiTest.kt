@@ -5,10 +5,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.inspector.WindowInspector
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.getBoundsInRoot
@@ -16,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -27,6 +31,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.core.os.LocaleListCompat
 import androidx.test.core.app.ApplicationProvider
 import com.youramon.pantrymon.AppContainer
@@ -341,5 +347,70 @@ class AppUiTest {
         rule.onNodeWithTag("quickAddButton").assertExists()
         assertTrue(rule.onNodeWithTag("quickAddCard").getBoundsInRoot().height <= 260.dp)
         screenshot("shopping-quick-add")
+    }
+
+    @Test fun cookingPreferencesPantryOnlyAndLimitPersist() {
+        rule.onAllNodesWithText("Einstellungen").onFirst().performClick()
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Kochpräferenzen", substring = true))
+        rule.onAllNodesWithText("Kochpräferenzen", substring = true).onFirst().performClick()
+        waitForText("Detailgrad der Anleitungen")
+
+        val list = rule.onAllNodes(hasScrollToNodeAction()).onFirst()
+        list.performScrollToNode(hasText("Speichern"))
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(hasText("Speichern") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        list.performScrollToNode(hasTestTag("pantryOnlySwitch"))
+        rule.onNodeWithTag("pantryOnlySwitch").performClick()
+
+        list.performScrollToNode(hasTestTag("pantryLimitSwitch"))
+        rule.onNodeWithTag("pantryLimitSwitch").performClick()
+        list.performScrollToNode(hasTestTag("pantryLimitValue"))
+        rule.onNodeWithTag("pantryLimitValue").assertTextContains("20")
+
+        list.performScrollToNode(hasText("30"))
+        rule.onNodeWithText("30").performClick()
+        rule.onNodeWithTag("pantryLimitValue").assertTextContains("30")
+
+        list.performScrollToNode(hasText("Speichern"))
+        rule.onNodeWithText("Speichern").performClick()
+        waitForText("Küchenausstattung")
+
+        rule.waitUntil(10_000) {
+            rule.waitForIdle()
+            val prefs = runBlocking { container.settingsStore.currentCookingPreferences() }
+            prefs.pantryOnlyMode && prefs.maxPantryItemsForAi == 30
+        }
+    }
+
+    @Test fun pantryEditorIgnoresAccidentalDiagonalOrShortDownSwipe() {
+        rule.onAllNodesWithText("Vorrat").onFirst().performClick()
+        rule.onNodeWithText("Manuell").performScrollTo().performClick()
+        waitForText("Zutat hinzufügen")
+
+        rule.onNodeWithText("Datum wählen…").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Name der Zutat").performTextInput("Hafermilch")
+
+        rule.onNodeWithText("Kategorie").performTouchInput {
+            swipe(
+                start = center,
+                end = Offset(center.x + 260f, center.y + 130f),
+                durationMillis = 150L
+            )
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Zutat hinzufügen").performTouchInput {
+            swipe(
+                start = center,
+                end = Offset(center.x, center.y + 90f),
+                durationMillis = 120L
+            )
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Zutat hinzufügen").assertExists()
+        rule.onNodeWithText("Hafermilch").assertExists()
     }
 }

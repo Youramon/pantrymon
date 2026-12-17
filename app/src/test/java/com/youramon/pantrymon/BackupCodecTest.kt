@@ -44,6 +44,8 @@ class BackupCodecTest {
             cookingPreferences = CookingPreferences(
                 preferredCuisines = listOf("Mediterranean"),
                 recipeDetailLevel = RecipeDetailLevel.DETAILED,
+                pantryOnlyMode = true,
+                maxPantryItemsForAi = 20,
                 kitchenEquipment = KitchenEquipment(
                     hasStove = true,
                     stoveType = StoveType.INDUCTION,
@@ -71,6 +73,8 @@ class BackupCodecTest {
         assertEquals(31, decoded.nutritionProfile.age)
         assertEquals(listOf("Peanuts"), decoded.nutritionProfile.allergens)
         assertEquals(RecipeDetailLevel.DETAILED, decoded.cookingPreferences.recipeDetailLevel)
+        assertTrue(decoded.cookingPreferences.pantryOnlyMode)
+        assertEquals(20, decoded.cookingPreferences.maxPantryItemsForAi)
         val equip = decoded.cookingPreferences.kitchenEquipment
         assertTrue(equip.hasStove)
         assertEquals(StoveType.INDUCTION, equip.stoveType)
@@ -106,6 +110,8 @@ class BackupCodecTest {
         assertTrue(decoded.mealPlanSlots.isEmpty())
         assertTrue(decoded.savedRecipes.isEmpty())
         assertEquals(3, decoded.weeklyPlanTemplate.slotsFor(1).size)
+        assertFalse(decoded.cookingPreferences.pantryOnlyMode)
+        assertEquals(null, decoded.cookingPreferences.maxPantryItemsForAi)
         assertFalse(decoded.cookingPreferences.kitchenEquipment.isConfigured)
     }
 }

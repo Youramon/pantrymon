@@ -53,7 +53,10 @@ object ChefContext {
             appendLine("- Remaining today: ${gap.remainingCalories} kcal, ${gap.remainingProtein}g protein, ${gap.remainingCarbs}g carbs, ${gap.remainingFat}g fat")
             appendLine()
             appendLine("## Local Inventory & Lists")
-            appendLine("- Pantry items: ${pantryItems.size} ($expiringCount expiring soon or expired)")
+            val limitNote = cookingPreferences.maxPantryItemsForAi?.let {
+                "; AI inventory limited to top $it soonest-expiring items"
+            }.orEmpty()
+            appendLine("- Pantry items: ${pantryItems.size} ($expiringCount expiring soon or expired)$limitNote")
             appendLine("- Shopping list: $uncheckedShopping unchecked items")
             appendLine()
             appendLine("## Cooking Preferences & Allergens")
@@ -75,6 +78,11 @@ object ChefContext {
             }
             if (cookingPreferences.includeEatingOut) {
                 appendLine("- Eating out: occasionally (when it fits, not every time) suggest a simple eating-out option instead of cooking, e.g. a doner, falafel/jufka, a chicken wrap or a fast-food meal, with a rough kcal estimate.")
+            }
+            if (cookingPreferences.pantryOnlyMode) {
+                appendLine("- Pantry-only mode (STRICT): ONLY recommend recipes made strictly from ingredients currently in the user's pantry (plus basic water/salt/pepper). Do NOT suggest new or missing ingredients to buy, keep `missing_ingredients` empty in `propose_meal_recipe`, and do NOT call `propose_shopping_update` unless the user explicitly asks to add items to their shopping list. Always give HIGHEST priority to pantry items expiring soon.")
+            } else {
+                appendLine("- Ingredient priority: Prefer ingredients already in the user's pantry — giving HIGHEST priority to items expiring soon — while you may add new ingredients when helpful for balanced, varied meals.")
             }
             if (cookingPreferences.varietyPreference) {
                 appendLine("- Variety: rotate dishes and flavors regularly.")

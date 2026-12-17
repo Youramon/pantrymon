@@ -87,6 +87,7 @@ class ChefTools(
     private val consumedToday: DailyNutritionSummary,
     private val collector: ChefProposalCollector = ChefProposalCollector(),
     private val activityToday: DailyActivitySummary = DailyActivitySummary(),
+    private val maxPantryItemsForAi: Int? = null,
     private val clock: Clock = Clock.systemDefaultZone()
 ) {
     val proposals: ChefProposalCollector get() = collector
@@ -106,9 +107,15 @@ class ChefTools(
         val today = LocalDate.now(clock)
         val locationFilter = readString(args["location"])?.let(PantryLocation::fromWire)
         val maxDays = readInt(args["expiring_within_days"])?.coerceIn(0, 365)
-        val limit = readInt(args["limit"])?.coerceIn(1, 200) ?: 100
+        val requestedLimit = readInt(args["limit"])?.takeIf { it > 0 }
+        val effectiveLimit = when {
+            maxPantryItemsForAi != null && requestedLimit != null -> minOf(maxPantryItemsForAi, requestedLimit)
+            maxPantryItemsForAi != null -> maxPantryItemsForAi
+            requestedLimit != null -> requestedLimit
+            else -> null
+        }
 
-        val filtered = pantryItems
+        val sortedSequence = pantryItems
             .asSequence()
             .filter { item -> locationFilter == null || item.location == locationFilter }
             .filter { item ->
@@ -118,12 +125,12 @@ class ChefTools(
                 compareBy<PantryItem> { it.daysUntilExpiry(today) ?: Long.MAX_VALUE }
                     .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             )
-            .take(limit)
-            .toList()
+        val filtered = (if (effectiveLimit != null) sortedSequence.take(effectiveLimit) else sortedSequence).toList()
 
         return buildJsonObject {
             put("total_pantry_items", pantryItems.size)
             put("returned_count", filtered.size)
+            maxPantryItemsForAi?.let { put("configured_max_items", it) }
             put("items", buildJsonArray {
                 filtered.forEach { item ->
                     add(buildJsonObject {
@@ -456,7 +463,7 @@ class ChefTools(
                             }
                             putJsonObject("limit") {
                                 put("type", "integer")
-                                put("description", "Max items to return (default 100)")
+                                put("description", "Optional max items to return (defaults to all items unless limited in settings)")
                             }
                         }
                     }

@@ -478,4 +478,9 @@
     <string name="cooking_servings_subtitle">Servings to cook by default</string>
     <string name="cooking_eating_out_title">Include eating out</string>
     <string name="cooking_eating_out_subtitle">Occasionally suggest a doner, wrap or fast food instead of cooking</string>
+    <string name="cooking_pantry_only_title">Use pantry ingredients only</string>
+    <string name="cooking_pantry_only_subtitle">Only suggest dishes from your current pantry — no new ingredients or shopping proposals (expiring items always come first)</string>
+    <string name="cooking_pantry_limit_title">Limit pantry items sent to AI</string>
+    <string name="cooking_pantry_limit_subtitle">Off sends all pantry items. On sends only the soonest-expiring items to save input tokens and cost.</string>
+    <string name="cooking_pantry_limit_count_label">Max items (soonest expiring first): %1$d</string>
 </resources>

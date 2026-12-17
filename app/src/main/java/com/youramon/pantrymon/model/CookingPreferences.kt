@@ -2,6 +2,7 @@ package com.youramon.pantrymon.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
 import java.util.Locale
 
 @Serializable
@@ -230,6 +231,8 @@ data class CookingPreferences(
     val varietyPreference: Boolean = true,
     val defaultServings: Int = 1,
     val includeEatingOut: Boolean = false,
+    val pantryOnlyMode: Boolean = false,
+    val maxPantryItemsForAi: Int? = null,
     val notes: String = "",
     val kitchenEquipment: KitchenEquipment = KitchenEquipment()
 ) {
@@ -241,17 +244,32 @@ data class CookingPreferences(
             !varietyPreference ||
             defaultServings != 1 ||
             includeEatingOut ||
+            pantryOnlyMode ||
+            maxPantryItemsForAi != null ||
             notes.isNotBlank() ||
             kitchenEquipment.isConfigured
 
     fun sanitized(): CookingPreferences = copy(
         defaultServings = defaultServings.coerceIn(1, 10),
+        maxPantryItemsForAi = maxPantryItemsForAi?.coerceIn(MIN_PANTRY_ITEMS_LIMIT, MAX_PANTRY_ITEMS_LIMIT),
         preferredCuisines = cleanTags(preferredCuisines),
         flavorAndStyleTags = cleanTags(flavorAndStyleTags),
         dislikedIngredients = cleanTags(dislikedIngredients),
         notes = notes.trim().take(1_000),
         kitchenEquipment = kitchenEquipment.sanitized()
     )
+
+    fun selectPantryItemsForAi(
+        items: List<PantryItem>,
+        today: LocalDate = LocalDate.now()
+    ): List<PantryItem> {
+        val sorted = items.sortedWith(
+            compareBy<PantryItem> { it.daysUntilExpiry(today) ?: Long.MAX_VALUE }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+        )
+        val limit = sanitized().maxPantryItemsForAi
+        return if (limit != null) sorted.take(limit) else sorted
+    }
 
     fun mergedWith(
         addCuisines: List<String> = emptyList(),
@@ -281,6 +299,11 @@ data class CookingPreferences(
     }
 
     companion object {
+        const val MIN_PANTRY_ITEMS_LIMIT = 5
+        const val MAX_PANTRY_ITEMS_LIMIT = 200
+        const val DEFAULT_PANTRY_ITEMS_LIMIT = 20
+        val PresetPantryItemLimits = listOf(15, 20, 30, 50)
+
         val PresetCuisines = listOf(
             "Mediterranean",
             "Argentinian",

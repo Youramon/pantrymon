@@ -34,20 +34,17 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +68,7 @@ import com.youramon.pantrymon.model.PantryUnits
 import com.youramon.pantrymon.model.PlannedMeal
 import com.youramon.pantrymon.model.SavedRecipe
 import com.youramon.pantrymon.model.WeeklyPlanTemplate
+import com.youramon.pantrymon.ui.components.PantrymonBottomSheet
 import com.youramon.pantrymon.ui.components.PillTag
 import com.youramon.pantrymon.ui.components.RecipeExportButton
 import com.youramon.pantrymon.ui.components.RecipeExportTarget
@@ -86,7 +84,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SlotConfigSheet(
     dateIso: String,
@@ -106,7 +104,6 @@ fun SlotConfigSheet(
     onDisable: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var mode by remember(existingSlot) { mutableStateOf(existingSlot?.mode ?: MealSlotMode.AI_GENERATE) }
     var servings by remember(existingSlot) { mutableDoubleStateOf(existingSlot?.servings ?: defaultServings) }
     var promptText by remember(existingSlot) { mutableStateOf(existingSlot?.userPrompt.orEmpty()) }
@@ -130,7 +127,7 @@ fun SlotConfigSheet(
         }.sortedWith(compareByDescending<MealPlanSlot> { it.dateIso }.thenBy { it.slotType.sortOrder })
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    PantrymonBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -374,7 +371,7 @@ fun SlotConfigSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MealDetailSheet(
     slot: MealPlanSlot,
@@ -391,7 +388,6 @@ fun MealDetailSheet(
     onAdjustInChef: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isLeftover = slot.mode == MealSlotMode.LEFTOVER
     val effectiveServings = if (isLeftover) 1.0 else slot.servings
     var deductPantry by remember(slot.id, meal.title) { mutableStateOf(!isLeftover) }
@@ -411,7 +407,7 @@ fun MealDetailSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    PantrymonBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -669,14 +665,12 @@ fun RerollHintDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShoppingConsolidationSheet(
     entries: List<ConsolidatedShoppingEntry>,
     onConfirmAdd: (List<ConsolidatedShoppingEntry>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val checkedMap = remember(entries) {
         mutableStateMapOf<String, Boolean>().apply {
             entries.forEach { put(it.key, it.selected) }
@@ -684,7 +678,7 @@ fun ShoppingConsolidationSheet(
     }
     val selectedEntries = entries.filter { checkedMap[it.key] == true }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    PantrymonBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

@@ -82,6 +82,7 @@ class ChefService(
             targets = targets,
             consumedToday = hcState.todaySummary,
             activityToday = profile.visibleActivity(hcState.todayActivity),
+            maxPantryItemsForAi = cookingPrefs.maxPantryItemsForAi,
             collector = collector
         )
 
