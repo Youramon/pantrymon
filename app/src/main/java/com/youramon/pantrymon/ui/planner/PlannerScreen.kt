@@ -94,6 +94,7 @@ fun PlannerScreen(
 ) {
     val vm: PlannerViewModel = viewModel(factory = PlannerViewModel.Factory(container))
     val ui by vm.ui.collectAsState()
+    val cookingPrefs by container.settingsStore.cookingPreferences.collectAsState(initial = com.youramon.pantrymon.model.CookingPreferences())
     val context = LocalContext.current
     val snackbarHost = remember { SnackbarHostState() }
     val locale = Locale.getDefault()
@@ -380,6 +381,7 @@ fun PlannerScreen(
             dateIso = dateIso,
             slotType = slotType,
             existingSlot = existing,
+            defaultServings = cookingPrefs.defaultServings.toDouble(),
             allWeekSlots = ui.slots,
             savedRecipes = ui.savedRecipes,
             onSave = { mode, servings, prompt, fav, leftoverId, linkNext ->

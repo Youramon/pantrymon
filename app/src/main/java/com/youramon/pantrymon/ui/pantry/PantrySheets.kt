@@ -204,6 +204,10 @@ private fun DraftReviewCard(
                     )
                 }
             }
+            ExpiryChips(
+                expiresOn = draft.expiresOn,
+                onChange = { onUpdate(draft.copy(expiresOn = it)) }
+            )
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -479,5 +483,42 @@ fun PantryItemEditorSheet(
         ) {
             DatePicker(state = pickerState)
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExpiryChips(expiresOn: String?, onChange: (String?) -> Unit) {
+    var showPicker by remember { mutableStateOf(false) }
+    val presets = listOf(3L, 7L, 14L, 30L)
+    fun target(days: Long) = LocalDate.now().plusDays(days).format(DateTimeFormatter.ISO_LOCAL_DATE)
+    Text(stringResource(R.string.pantry_field_expiry), style = MaterialTheme.typography.labelMedium)
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        FilterChip(selected = expiresOn == null, onClick = { onChange(null) }, label = { Text(stringResource(R.string.pantry_expiry_none)) })
+        presets.forEach { d ->
+            FilterChip(selected = expiresOn == target(d), onClick = { onChange(target(d)) }, label = { Text(stringResource(R.string.pantry_expiry_in_days, d)) })
+        }
+        FilterChip(
+            selected = expiresOn != null && presets.none { target(it) == expiresOn },
+            onClick = { showPicker = true },
+            label = { Text(expiresOn ?: stringResource(R.string.pantry_expiry_pick_date)) }
+        )
+    }
+    if (showPicker) {
+        val state = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { ms ->
+                        onChange(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE))
+                    }
+                    showPicker = false
+                }) { Text(stringResource(R.string.common_save)) }
+            }
+        ) { DatePicker(state = state) }
     }
 }

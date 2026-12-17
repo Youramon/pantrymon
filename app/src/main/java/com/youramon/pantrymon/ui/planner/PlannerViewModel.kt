@@ -228,13 +228,14 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
             if (existing != null) {
                 container.mealPlanRepository.deleteSlot(id)
             } else {
+                val defaultServings = container.settingsStore.currentCookingPreferences().defaultServings.toDouble()
                 container.mealPlanRepository.upsertSlot(
                     MealPlanSlot(
                         id = id,
                         dateIso = dateIso,
                         slotType = slotType,
                         mode = MealSlotMode.AI_GENERATE,
-                        servings = 1.0
+                        servings = defaultServings
                     )
                 )
             }

@@ -70,6 +70,12 @@ object ChefContext {
             if (profile.allergens.isNotEmpty()) {
                 appendLine("- Allergens (STRICTLY AVOID): ${profile.allergens.joinToString(", ")}")
             }
+            if (cookingPreferences.defaultServings > 1) {
+                appendLine("- Household usually cooks for ${cookingPreferences.defaultServings} people: default to that many servings.")
+            }
+            if (cookingPreferences.includeEatingOut) {
+                appendLine("- Eating out: occasionally (when it fits, not every time) suggest a simple eating-out option instead of cooking, e.g. a doner, falafel/jufka, a chicken wrap or a fast-food meal, with a rough kcal estimate.")
+            }
             if (cookingPreferences.varietyPreference) {
                 appendLine("- Variety: rotate dishes and flavors regularly.")
                 recentDishesPromptLine(recentDishes)?.let { appendLine(it) }

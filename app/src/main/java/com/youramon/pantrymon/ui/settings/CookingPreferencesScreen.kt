@@ -31,6 +31,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
+import androidx.compose.ui.platform.testTag
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -287,6 +289,48 @@ fun CookingPreferencesScreen(
                             Switch(
                                 checked = draft.varietyPreference,
                                 onCheckedChange = { draft = draft.copy(varietyPreference = it) }
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.cooking_servings_title), fontWeight = FontWeight.Medium)
+                                Text(
+                                    stringResource(R.string.cooking_servings_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { draft = draft.copy(defaultServings = (draft.defaultServings - 1).coerceAtLeast(1)) },
+                                modifier = Modifier.testTag("servingsMinus")
+                            ) { Text("−") }
+                            Text("${draft.defaultServings}", modifier = Modifier.padding(horizontal = 12.dp).testTag("servingsValue"), fontWeight = FontWeight.SemiBold)
+                            OutlinedButton(
+                                onClick = { draft = draft.copy(defaultServings = (draft.defaultServings + 1).coerceAtMost(10)) },
+                                modifier = Modifier.testTag("servingsPlus")
+                            ) { Text("+") }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.cooking_eating_out_title), fontWeight = FontWeight.Medium)
+                                Text(
+                                    stringResource(R.string.cooking_eating_out_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = draft.includeEatingOut,
+                                onCheckedChange = { draft = draft.copy(includeEatingOut = it) },
+                                modifier = Modifier.testTag("eatingOutSwitch")
                             )
                         }
                         OutlinedTextField(

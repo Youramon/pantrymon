@@ -228,6 +228,8 @@ data class CookingPreferences(
     val dislikedIngredients: List<String> = emptyList(),
     val recipeDetailLevel: RecipeDetailLevel = RecipeDetailLevel.STANDARD,
     val varietyPreference: Boolean = true,
+    val defaultServings: Int = 1,
+    val includeEatingOut: Boolean = false,
     val notes: String = "",
     val kitchenEquipment: KitchenEquipment = KitchenEquipment()
 ) {
@@ -237,10 +239,13 @@ data class CookingPreferences(
             dislikedIngredients.isNotEmpty() ||
             recipeDetailLevel != RecipeDetailLevel.STANDARD ||
             !varietyPreference ||
+            defaultServings != 1 ||
+            includeEatingOut ||
             notes.isNotBlank() ||
             kitchenEquipment.isConfigured
 
     fun sanitized(): CookingPreferences = copy(
+        defaultServings = defaultServings.coerceIn(1, 10),
         preferredCuisines = cleanTags(preferredCuisines),
         flavorAndStyleTags = cleanTags(flavorAndStyleTags),
         dislikedIngredients = cleanTags(dislikedIngredients),

@@ -360,6 +360,12 @@ object MealPlanParser {
         if (allergens.isNotEmpty()) {
             sb.appendLine("- Allergens (STRICTLY AVOID): ${allergens.joinToString(", ")}")
         }
+        if (preferences.defaultServings > 1) {
+            sb.appendLine("- Household usually cooks for ${preferences.defaultServings} people.")
+        }
+        if (preferences.includeEatingOut) {
+            sb.appendLine("- Eating out allowed: for at most one or two slots per week where it fits, the dish may be an eating-out option (doner, falafel/jufka, chicken wrap, burger, etc.) instead of a home-cooked meal; give a rough kcal/macro estimate and a short ingredients list of its main components.")
+        }
         if (preferences.varietyPreference) {
             recentDishesPromptLine(recentDishes)?.let { sb.appendLine(it) }
         }

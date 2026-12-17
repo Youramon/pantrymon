@@ -2,6 +2,7 @@ package com.youramon.pantrymon.integration
 
 import com.youramon.pantrymon.model.PantryCategory
 import com.youramon.pantrymon.model.PantryItemDraft
+import com.youramon.pantrymon.model.ShelfLife
 import com.youramon.pantrymon.model.PantryLocation
 import com.youramon.pantrymon.model.PantryUnits
 import kotlinx.coroutines.Dispatchers
@@ -128,6 +129,7 @@ object OpenFoodFactsClient {
             unit = PantryUnits.normalize(unit),
             location = guessStorageLocation(searchBlob),
             category = resolvedCategory,
+            expiresOn = ShelfLife.estimateExpiry(resolvedCategory, guessStorageLocation(searchBlob)),
             barcode = barcode,
             caloriesPer100g = kcalPer100,
             proteinPer100g = proteinPer100,

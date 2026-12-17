@@ -92,6 +92,7 @@ fun SlotConfigSheet(
     dateIso: String,
     slotType: MealSlotType,
     existingSlot: MealPlanSlot?,
+    defaultServings: Double = 1.0,
     allWeekSlots: List<MealPlanSlot>,
     savedRecipes: List<SavedRecipe>,
     onSave: (
@@ -107,7 +108,7 @@ fun SlotConfigSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var mode by remember(existingSlot) { mutableStateOf(existingSlot?.mode ?: MealSlotMode.AI_GENERATE) }
-    var servings by remember(existingSlot) { mutableDoubleStateOf(existingSlot?.servings ?: 1.0) }
+    var servings by remember(existingSlot) { mutableDoubleStateOf(existingSlot?.servings ?: defaultServings) }
     var promptText by remember(existingSlot) { mutableStateOf(existingSlot?.userPrompt.orEmpty()) }
     var selectedFavorite by remember(existingSlot) { mutableStateOf<SavedRecipe?>(null) }
     var leftoverSourceId by remember(existingSlot) { mutableStateOf(existingSlot?.leftoverSourceSlotId) }

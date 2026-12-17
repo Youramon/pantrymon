@@ -572,7 +572,14 @@ private fun PantryItemRow(
                             daysLeft <= 3L -> stringResource(R.string.pantry_badge_expires_in_days, daysLeft)
                             else -> stringResource(R.string.pantry_badge_fresh_days, daysLeft)
                         }
-                        PillTag(text = badgeText, color = badgeColor)
+                        Text(
+                            text = "· $badgeText",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = badgeColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
