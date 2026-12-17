@@ -23,8 +23,10 @@ class SyncClient(
     private val store: SyncStore,
     private val deviceId: String,
     private val clock: () -> Long = System::currentTimeMillis
-) {
-    suspend fun syncWith(baseUrl: String, key: ByteArray, registerKey: Boolean = false): SyncOutcome {
+) : SyncTransport {
+    suspend fun syncWith(baseUrl: String, key: ByteArray): SyncOutcome = syncWith(baseUrl, key, false)
+
+    override suspend fun syncWith(baseUrl: String, key: ByteArray, registerKey: Boolean): SyncOutcome {
         return try {
             val local = store.snapshot(deviceId)
             val body = SyncJson.encodeToString(local)

@@ -22,6 +22,19 @@ import com.youramon.pantrymon.data.ShoppingRepository
 import com.youramon.pantrymon.data.db.PantryDatabase
 import com.youramon.pantrymon.integration.HealthConnectManager
 import com.youramon.pantrymon.model.PantryItemDraft
+import com.youramon.pantrymon.sync.AppSyncConfig
+import com.youramon.pantrymon.sync.NsdPeerDiscovery
+import com.youramon.pantrymon.sync.PeerServer
+import com.youramon.pantrymon.sync.SyncAuth
+import com.youramon.pantrymon.sync.SyncClient
+import com.youramon.pantrymon.sync.SyncManager
+import com.youramon.pantrymon.sync.SyncResponder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import com.youramon.pantrymon.model.ShoppingItemDraft
 
 class AppContainer(app: Application) {
@@ -36,6 +49,26 @@ class AppContainer(app: Application) {
     val healthConnectManager: HealthConnectManager by lazy { HealthConnectManager(app) }
 
     val syncStore: SyncStore by lazy { SyncStore(database) }
+    val syncConfig: AppSyncConfig by lazy { AppSyncConfig(settingsStore, apiKeyStore) }
+    val syncManager: SyncManager by lazy {
+        val http = OkHttpClient.Builder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
+            .build()
+        val responder = SyncResponder(
+            store = syncStore,
+            key = { syncConfig.currentCode()?.let(SyncAuth::deriveKey) },
+            deviceId = { runBlocking { syncConfig.deviceId() } }
+        )
+        SyncManager(
+            config = syncConfig,
+            transport = SyncClient(http, syncStore, deviceId = runBlocking { settingsStore.deviceId() }),
+            host = PeerServer(responder),
+            discovery = NsdPeerDiscovery(appContext),
+            changes = syncStore.changes,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        )
+    }
 
     val pantryRepository: PantryRepository by lazy {
         PantryRepository(RoomPantryDataSource(database, onLocalChange = syncStore::notifyLocalChange))

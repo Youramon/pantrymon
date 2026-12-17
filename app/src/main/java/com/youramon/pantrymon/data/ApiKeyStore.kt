@@ -23,6 +23,14 @@ class ApiKeyStore(context: Context) {
         }
     }
 
+    fun householdCode(): String? = prefs.getString(HOUSEHOLD_CODE_KEY, null)?.takeIf { it.isNotBlank() }
+
+    fun setHouseholdCode(code: String?) {
+        val trimmed = code?.trim().orEmpty()
+        if (trimmed.isEmpty()) prefs.edit().remove(HOUSEHOLD_CODE_KEY).apply()
+        else prefs.edit().putString(HOUSEHOLD_CODE_KEY, trimmed).apply()
+    }
+
     fun hasApiKey(provider: AiProvider): Boolean = apiKey(provider) != null
 
     fun clearAll() {
@@ -33,6 +41,7 @@ class ApiKeyStore(context: Context) {
         private const val TAG = "PantrymonKeyStore"
         private const val FILE_NAME = "pantrymon_keychain"
         private const val PREFIX = "apikey_"
+        private const val HOUSEHOLD_CODE_KEY = "sync_household_code"
 
         private fun openOrRecover(context: Context): SharedPreferences {
             return try {

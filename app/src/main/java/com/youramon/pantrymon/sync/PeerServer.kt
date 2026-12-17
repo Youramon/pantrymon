@@ -4,11 +4,11 @@ import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.runBlocking
 
 /** Minimal in-app HTTP server: `POST /sync` (signed) and `GET /health`. */
-class PeerServer(private val responder: SyncResponder) {
+class PeerServer(private val responder: SyncResponder) : PeerHost {
     private var server: Server? = null
 
     /** Starts listening on an ephemeral port and returns it. */
-    fun start(): Int {
+    override fun start(): Int {
         server?.let { return it.listeningPort }
         val s = Server()
         s.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
@@ -16,7 +16,7 @@ class PeerServer(private val responder: SyncResponder) {
         return s.listeningPort
     }
 
-    fun stop() {
+    override fun stop() {
         server?.stop()
         server = null
     }

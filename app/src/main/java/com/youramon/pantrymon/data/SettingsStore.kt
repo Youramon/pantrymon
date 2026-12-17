@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -155,7 +156,39 @@ class SettingsStore(context: Context) {
         ds.edit { it[Keys.THEME_COLOR] = color.encode() }
     }
 
+    val syncPrefs: Flow<SyncPrefs> = ds.data
+        .map { prefs ->
+            SyncPrefs(
+                enabled = prefs[Keys.SYNC_ENABLED] ?: false,
+                serverUrl = prefs[Keys.SYNC_SERVER_URL].orEmpty(),
+                manualPeers = prefs[Keys.SYNC_MANUAL_PEERS].orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
+            )
+        }
+        .distinctUntilChanged()
+
+    suspend fun saveSyncPrefs(prefs: SyncPrefs) {
+        ds.edit {
+            it[Keys.SYNC_ENABLED] = prefs.enabled
+            it[Keys.SYNC_SERVER_URL] = prefs.serverUrl.trim()
+            it[Keys.SYNC_MANUAL_PEERS] = prefs.manualPeers.joinToString("\n")
+        }
+    }
+
+    /** Stable random id of this installation, created on first use. */
+    suspend fun deviceId(): String {
+        ds.data.first()[Keys.DEVICE_ID]?.let { return it }
+        var id = ""
+        ds.edit { p ->
+            id = p[Keys.DEVICE_ID] ?: java.util.UUID.randomUUID().toString().also { p[Keys.DEVICE_ID] = it }
+        }
+        return id
+    }
+
     private object Keys {
+        val SYNC_ENABLED = booleanPreferencesKey("sync_enabled_v1")
+        val SYNC_SERVER_URL = stringPreferencesKey("sync_server_url_v1")
+        val SYNC_MANUAL_PEERS = stringPreferencesKey("sync_manual_peers_v1")
+        val DEVICE_ID = stringPreferencesKey("device_id_v1")
         val NUTRITION_PROFILE = stringPreferencesKey("nutrition_profile_v1")
         val COOKING_PREFERENCES = stringPreferencesKey("cooking_preferences_v1")
         val AI_SETTINGS = stringPreferencesKey("ai_settings_v1")
@@ -177,3 +210,10 @@ class SettingsStore(context: Context) {
             }
     }
 }
+
+/** Non-secret sync settings persisted in DataStore (the household code lives in [ApiKeyStore]). */
+data class SyncPrefs(
+    val enabled: Boolean = false,
+    val serverUrl: String = "",
+    val manualPeers: List<String> = emptyList()
+)

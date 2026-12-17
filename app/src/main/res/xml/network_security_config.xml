@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Sync peers and self-hosted servers are addressed by LAN IP or arbitrary hostnames,
+         which domain-config cannot match. Requests are HMAC-signed (see SyncAuth). -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

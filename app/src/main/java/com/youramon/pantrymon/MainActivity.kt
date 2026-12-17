@@ -11,6 +11,16 @@ import com.youramon.pantrymon.ui.navigation.PantrymonAppShell
 import com.youramon.pantrymon.ui.theme.PantrymonTheme
 
 class MainActivity : AppCompatActivity() {
+    override fun onStart() {
+        super.onStart()
+        (application as PantrymonApp).container.syncManager.onForeground()
+    }
+
+    override fun onStop() {
+        (application as PantrymonApp).container.syncManager.onBackground()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
