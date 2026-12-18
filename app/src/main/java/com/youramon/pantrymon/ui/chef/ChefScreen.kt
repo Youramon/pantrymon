@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -50,7 +52,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -81,6 +85,8 @@ fun ChefScreen(
     val listState = rememberLazyListState()
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > with(density) { 100.dp.roundToPx() }
 
     var input by remember { mutableStateOf("") }
 
@@ -107,7 +113,7 @@ fun ChefScreen(
         }
     }
 
-    LaunchedEffect(ui.messages.size) {
+    LaunchedEffect(ui.messages.size, imeVisible) {
         if (ui.messages.isNotEmpty()) {
             listState.animateScrollToItem(ui.messages.size - 1)
         }
@@ -154,7 +160,63 @@ fun ChefScreen(
                 }
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHost) }
+        snackbarHost = { SnackbarHost(snackbarHost) },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                tonalElevation = 2.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("chefInputBar")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    IconButton(onClick = { speechLauncher.launch() }, enabled = !ui.sending) {
+                        Icon(Icons.Filled.Mic, contentDescription = stringResource(R.string.pantry_action_voice))
+                    }
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        placeholder = { Text(stringResource(R.string.chef_input_placeholder)) },
+                        maxLines = 4,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = {
+                                if (input.isNotBlank() && !ui.sending) {
+                                    val txt = input
+                                    input = ""
+                                    keyboard?.hide()
+                                    vm.sendMessage(txt)
+                                }
+                            }
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("chefInputField")
+                    )
+                    IconButton(
+                        onClick = {
+                            val txt = input
+                            input = ""
+                            keyboard?.hide()
+                            vm.sendMessage(txt)
+                        },
+                        enabled = input.isNotBlank() && !ui.sending
+                    ) {
+                        if (ui.sending) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.chef_send))
+                        }
+                    }
+                }
+            }
+        }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -202,18 +264,20 @@ fun ChefScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                quickChips.forEach { (label, prompt) ->
-                    AssistChip(
-                        onClick = { if (!ui.sending) vm.sendMessage(prompt) },
-                        label = { Text(label) }
-                    )
+            if (!imeVisible) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    quickChips.forEach { (label, prompt) ->
+                        AssistChip(
+                            onClick = { if (!ui.sending) vm.sendMessage(prompt) },
+                            label = { Text(label) }
+                        )
+                    }
                 }
             }
 
@@ -258,51 +322,6 @@ fun ChefScreen(
                             onConfirmPrefs = { prop -> vm.confirmPreferenceProposal(msg.id, prop) },
                             onDismissPrefs = { prop -> vm.dismissPreferenceProposal(msg.id, prop) }
                         )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                IconButton(onClick = { speechLauncher.launch() }, enabled = !ui.sending) {
-                    Icon(Icons.Filled.Mic, contentDescription = stringResource(R.string.pantry_action_voice))
-                }
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text(stringResource(R.string.chef_input_placeholder)) },
-                    maxLines = 4,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = {
-                            if (input.isNotBlank() && !ui.sending) {
-                                val txt = input
-                                input = ""
-                                keyboard?.hide()
-                                vm.sendMessage(txt)
-                            }
-                        }
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = {
-                        val txt = input
-                        input = ""
-                        keyboard?.hide()
-                        vm.sendMessage(txt)
-                    },
-                    enabled = input.isNotBlank() && !ui.sending
-                ) {
-                    if (ui.sending) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.chef_send))
                     }
                 }
             }

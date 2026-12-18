@@ -27,14 +27,19 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.core.graphics.Insets
 import androidx.core.os.LocaleListCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import kotlin.math.roundToInt
 import com.youramon.pantrymon.AppContainer
 import com.youramon.pantrymon.FakeAndroidKeyStore
 import com.youramon.pantrymon.MainActivity
@@ -412,5 +417,47 @@ class AppUiTest {
 
         rule.onNodeWithText("Zutat hinzufügen").assertExists()
         rule.onNodeWithText("Hafermilch").assertExists()
+    }
+
+    @Test fun chefInputStaysFlushAboveKeyboard() {
+        rule.onAllNodesWithText("Koch-KI").onFirst().performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithTag("chefInputBar").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val density = rule.activity.resources.displayMetrics.density
+        val statusBarPx = (40f * density).roundToInt()
+        val navBarPx = (24f * density).roundToInt()
+        val imePx = (320f * density).roundToInt()
+
+        fun dispatchInsets(imeBottomPx: Int) {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBarPx, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBarPx))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                .build()
+            rule.runOnUiThread {
+                ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, insets)
+            }
+            rule.waitForIdle()
+        }
+
+        dispatchInsets(0)
+        val rootHeight = rule.onRoot().getBoundsInRoot().height
+        val beforeBounds = rule.onNodeWithTag("chefInputBar").getBoundsInRoot()
+
+        dispatchInsets(imePx)
+        val afterBounds = rule.onNodeWithTag("chefInputBar").getBoundsInRoot()
+
+        assertTrue("Expected chefInputBar bottom (${afterBounds.bottom}) above IME (${rootHeight - 318.dp})", afterBounds.bottom <= rootHeight - 318.dp)
+        assertTrue("Expected chefInputBar flush with IME top without double bottom gap (${afterBounds.bottom} vs ${rootHeight - 324.dp})", afterBounds.bottom >= rootHeight - 324.dp)
+        assertTrue("Expected chefInputBar height >= 48.dp, got ${afterBounds.height}", afterBounds.height >= 48.dp)
+        assertTrue("Expected chefInputBar below status bar, got top=${afterBounds.top}", afterBounds.top >= 40.dp)
+        assertTrue("Expected chefInputBar to lift substantially (${beforeBounds.bottom} -> ${afterBounds.bottom})", afterBounds.bottom < beforeBounds.bottom - 150.dp)
+        rule.onNodeWithTag("chefInputField").assertIsDisplayed()
+
+        dispatchInsets(0)
+        val restoredBounds = rule.onNodeWithTag("chefInputBar").getBoundsInRoot()
+        assertTrue("Expected chefInputBar to restore near ${beforeBounds.bottom}, got ${restoredBounds.bottom}", restoredBounds.bottom >= beforeBounds.bottom - 2.dp)
     }
 }
