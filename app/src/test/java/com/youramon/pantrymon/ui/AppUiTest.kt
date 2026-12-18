@@ -8,6 +8,8 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -47,12 +49,15 @@ import com.youramon.pantrymon.PantrymonApp
 import com.youramon.pantrymon.model.ChefIngredientUsage
 import com.youramon.pantrymon.model.ChefMealProposal
 import com.youramon.pantrymon.model.ChefMessage
+import com.youramon.pantrymon.model.KitchenEquipment
 import com.youramon.pantrymon.model.MealPlanSlot
 import com.youramon.pantrymon.model.MealSlotType
 import com.youramon.pantrymon.model.PantryItemDraft
 import com.youramon.pantrymon.model.PlannedIngredient
 import com.youramon.pantrymon.model.PlannedMeal
+import com.youramon.pantrymon.model.StoveHeatScale
 import com.youramon.pantrymon.model.ThemeColor
+import com.youramon.pantrymon.model.ThemeMode
 import com.youramon.pantrymon.model.ThemePalette
 import com.youramon.pantrymon.ui.theme.dynamicColorsAvailable
 import com.youramon.pantrymon.ui.planner.PlannerUiState
@@ -459,5 +464,89 @@ class AppUiTest {
         dispatchInsets(0)
         val restoredBounds = rule.onNodeWithTag("chefInputBar").getBoundsInRoot()
         assertTrue("Expected chefInputBar to restore near ${beforeBounds.bottom}, got ${restoredBounds.bottom}", restoredBounds.bottom >= beforeBounds.bottom - 2.dp)
+    }
+
+    @Test fun kitchenEquipmentSavedTogglesRenderThumbOnRight() {
+        runBlocking {
+            container.settingsStore.setThemeMode(ThemeMode.LIGHT)
+            container.settingsStore.setThemeColor(ThemeColor())
+            container.settingsStore.saveKitchenEquipment(
+                KitchenEquipment(
+                    hasStove = true,
+                    stoveHeatScale = StoveHeatScale.ONE_TO_NINE,
+                    stoveLargeBurners = 2,
+                    stoveSmallBurners = 2,
+                    hasOven = true,
+                    hasAirfryer = true,
+                    hasMicrowave = true
+                )
+            )
+        }
+
+        rule.onAllNodesWithText("Einstellungen").onFirst().performClick()
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Küchenausstattung"))
+        rule.onNodeWithText("Küchenausstattung").performClick()
+
+        waitForText("Herd / Kochfeld")
+
+        val density = rule.activity.resources.displayMetrics.density
+        val sampleOffsetPx = (10f * density).roundToInt()
+
+        fun captureWindowBitmap(): Pair<Bitmap, IntArray> = rule.runOnUiThread {
+            val view = WindowInspector.getGlobalWindowViews().last { it.width > 0 }
+            val loc = IntArray(2).also { view.getLocationInWindow(it) }
+            val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bmp))
+            bmp to loc
+        }
+
+        fun luminance(argb: Int): Float {
+            val r = android.graphics.Color.red(argb) / 255f
+            val g = android.graphics.Color.green(argb) / 255f
+            val b = android.graphics.Color.blue(argb) / 255f
+            return 0.2126f * r + 0.7152f * g + 0.0722f * b
+        }
+
+        fun assertThumbOnRight(tag: String, phase: String) {
+            val bounds = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+            val (bmp, winLoc) = captureWindowBitmap()
+            val cx = (((bounds.left + bounds.right) / 2f) - winLoc[0]).roundToInt()
+            val cy = (((bounds.top + bounds.bottom) / 2f) - winLoc[1]).roundToInt().coerceIn(0, bmp.height - 1)
+            val leftX = (cx - sampleOffsetPx).coerceIn(0, bmp.width - 1)
+            val rightX = (cx + sampleOffsetPx).coerceIn(0, bmp.width - 1)
+            val leftLum = luminance(bmp.getPixel(leftX, cy))
+            val rightLum = luminance(bmp.getPixel(rightX, cy))
+            assertTrue(
+                "$phase: Expected $tag thumb on right (rightLum=$rightLum > leftLum=$leftLum + 0.2f)",
+                rightLum - leftLum > 0.2f
+            )
+        }
+
+        val list = rule.onAllNodes(hasScrollToNodeAction()).onFirst()
+        list.performScrollToNode(hasTestTag("microwaveSwitch"))
+        rule.waitForIdle()
+        rule.onNodeWithTag("ovenSwitch").assertIsOn()
+        rule.onNodeWithTag("airfryerSwitch").assertIsOn()
+        rule.onNodeWithTag("microwaveSwitch").assertIsOn()
+
+        assertThumbOnRight("ovenSwitch", "initial")
+        assertThumbOnRight("microwaveSwitch", "initial")
+
+        list.performScrollToNode(hasText("Herd / Kochfeld"))
+        rule.waitForIdle()
+        list.performScrollToNode(hasTestTag("microwaveSwitch"))
+        rule.waitForIdle()
+
+        assertThumbOnRight("ovenSwitch", "afterScroll")
+        assertThumbOnRight("microwaveSwitch", "afterScroll")
+
+        rule.onNodeWithTag("microwaveSwitch").performClick()
+        rule.onNodeWithTag("microwaveSwitch").assertIsOff()
+        rule.onNodeWithTag("microwaveSwitch").performClick()
+        list.performScrollToNode(hasText("Herd / Kochfeld"))
+        list.performScrollToNode(hasTestTag("microwaveSwitch"))
+        rule.waitForIdle()
+        rule.onNodeWithTag("microwaveSwitch").assertIsOn()
+        assertThumbOnRight("microwaveSwitch", "afterToggleAndScroll")
     }
 }

@@ -2,6 +2,7 @@ package com.youramon.pantrymon.ui.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -33,7 +35,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -46,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -58,6 +60,7 @@ import com.youramon.pantrymon.model.CookingPreferences
 import com.youramon.pantrymon.model.KitchenEquipment
 import com.youramon.pantrymon.model.StoveHeatScale
 import com.youramon.pantrymon.model.StoveType
+import com.youramon.pantrymon.ui.components.PantrymonSwitch
 import com.youramon.pantrymon.ui.components.kitchenExtraApplianceLabelRes
 import com.youramon.pantrymon.ui.components.labelRes
 
@@ -114,7 +117,7 @@ fun KitchenEquipmentScreen(
                     }
                 },
                 actions = {
-                    if (draft.isConfigured) {
+                    if (initialized && draft.isConfigured) {
                         TextButton(onClick = { draft = KitchenEquipment() }) {
                             Text(stringResource(R.string.kitchen_reset))
                         }
@@ -123,13 +126,23 @@ fun KitchenEquipmentScreen(
             )
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        if (!initialized) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             item { com.youramon.pantrymon.ui.components.CostHintCard() }
             item {
                 Text(
@@ -165,9 +178,10 @@ fun KitchenEquipmentScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            PantrymonSwitch(
                                 checked = draft.hasStove,
-                                onCheckedChange = { draft = draft.copy(hasStove = it) }
+                                onCheckedChange = { draft = draft.copy(hasStove = it) },
+                                modifier = Modifier.testTag("stoveSwitch")
                             )
                         }
 
@@ -308,10 +322,16 @@ fun KitchenEquipmentScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(stringResource(R.string.kitchen_oven_title), fontWeight = FontWeight.Medium)
-                            Switch(
+                            Text(
+                                text = stringResource(R.string.kitchen_oven_title),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            PantrymonSwitch(
                                 checked = draft.hasOven,
-                                onCheckedChange = { draft = draft.copy(hasOven = it) }
+                                onCheckedChange = { draft = draft.copy(hasOven = it) },
+                                modifier = Modifier.testTag("ovenSwitch")
                             )
                         }
                         if (draft.hasOven) {
@@ -338,10 +358,16 @@ fun KitchenEquipmentScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(stringResource(R.string.kitchen_airfryer_title), fontWeight = FontWeight.Medium)
-                            Switch(
+                            Text(
+                                text = stringResource(R.string.kitchen_airfryer_title),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            PantrymonSwitch(
                                 checked = draft.hasAirfryer,
-                                onCheckedChange = { draft = draft.copy(hasAirfryer = it) }
+                                onCheckedChange = { draft = draft.copy(hasAirfryer = it) },
+                                modifier = Modifier.testTag("airfryerSwitch")
                             )
                         }
 
@@ -354,10 +380,16 @@ fun KitchenEquipmentScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(stringResource(R.string.kitchen_microwave_title), fontWeight = FontWeight.Medium)
-                            Switch(
+                            Text(
+                                text = stringResource(R.string.kitchen_microwave_title),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            PantrymonSwitch(
                                 checked = draft.hasMicrowave,
-                                onCheckedChange = { draft = draft.copy(hasMicrowave = it) }
+                                onCheckedChange = { draft = draft.copy(hasMicrowave = it) },
+                                modifier = Modifier.testTag("microwaveSwitch")
                             )
                         }
                     }
@@ -458,6 +490,7 @@ fun KitchenEquipmentScreen(
                 ) {
                     Text(stringResource(R.string.common_save))
                 }
+            }
             }
         }
     }

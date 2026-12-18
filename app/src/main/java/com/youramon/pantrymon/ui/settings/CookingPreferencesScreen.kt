@@ -1,6 +1,7 @@
 package com.youramon.pantrymon.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -30,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -53,6 +54,7 @@ import com.youramon.pantrymon.AppContainer
 import com.youramon.pantrymon.R
 import com.youramon.pantrymon.model.CookingPreferences
 import com.youramon.pantrymon.model.RecipeDetailLevel
+import com.youramon.pantrymon.ui.components.PantrymonSwitch
 import com.youramon.pantrymon.ui.components.subtitleRes
 import com.youramon.pantrymon.ui.components.titleRes
 
@@ -97,13 +99,23 @@ fun CookingPreferencesScreen(
             )
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        if (!initialized) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             item { com.youramon.pantrymon.ui.components.CostHintCard() }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -286,7 +298,7 @@ fun CookingPreferencesScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            PantrymonSwitch(
                                 checked = draft.varietyPreference,
                                 onCheckedChange = { draft = draft.copy(varietyPreference = it) }
                             )
@@ -327,7 +339,7 @@ fun CookingPreferencesScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            PantrymonSwitch(
                                 checked = draft.includeEatingOut,
                                 onCheckedChange = { draft = draft.copy(includeEatingOut = it) },
                                 modifier = Modifier.testTag("eatingOutSwitch")
@@ -346,7 +358,7 @@ fun CookingPreferencesScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            PantrymonSwitch(
                                 checked = draft.pantryOnlyMode,
                                 onCheckedChange = { draft = draft.copy(pantryOnlyMode = it) },
                                 modifier = Modifier.testTag("pantryOnlySwitch")
@@ -365,7 +377,7 @@ fun CookingPreferencesScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            PantrymonSwitch(
                                 checked = draft.maxPantryItemsForAi != null,
                                 onCheckedChange = { enabled ->
                                     draft = draft.copy(
@@ -450,6 +462,7 @@ fun CookingPreferencesScreen(
                 ) {
                     Text(stringResource(R.string.common_save))
                 }
+            }
             }
         }
     }

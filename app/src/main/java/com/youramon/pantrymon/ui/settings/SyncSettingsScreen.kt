@@ -24,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -50,6 +49,7 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.youramon.pantrymon.AppContainer
 import com.youramon.pantrymon.R
+import com.youramon.pantrymon.ui.components.PantrymonSwitch
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.text.DateFormat
@@ -98,7 +98,7 @@ fun SyncSettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 SyncCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.settings_sync_enable), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(
+                        PantrymonSwitch(
                             checked = ui.prefs.enabled,
                             onCheckedChange = vm::setEnabled,
                             modifier = Modifier.testTag("syncSwitch")

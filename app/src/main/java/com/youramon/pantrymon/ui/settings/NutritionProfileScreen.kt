@@ -2,6 +2,7 @@ package com.youramon.pantrymon.ui.settings
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -31,7 +33,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -55,6 +56,7 @@ import com.youramon.pantrymon.model.ActivityLevel
 import com.youramon.pantrymon.model.Gender
 import com.youramon.pantrymon.model.NutritionProfile
 import com.youramon.pantrymon.model.WeightGoal
+import com.youramon.pantrymon.ui.components.PantrymonSwitch
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -114,13 +116,23 @@ fun NutritionProfileScreen(
             )
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        if (!initialized) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -246,7 +258,7 @@ fun NutritionProfileScreen(
                                     )
                                 }
                             }
-                            Switch(
+                            PantrymonSwitch(
                                 checked = draft.useHealthConnectWeight,
                                 onCheckedChange = { draft = draft.copy(useHealthConnectWeight = it) }
                             )
@@ -265,7 +277,7 @@ fun NutritionProfileScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            PantrymonSwitch(
                                 checked = draft.useActivityCalories,
                                 onCheckedChange = { draft = draft.copy(useActivityCalories = it) }
                             )
@@ -459,6 +471,7 @@ fun NutritionProfileScreen(
                 ) {
                     Text(stringResource(R.string.common_save))
                 }
+            }
             }
         }
     }
