@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +90,15 @@ fun ChefScreen(
     val imeVisible = WindowInsets.ime.getBottom(density) > with(density) { 100.dp.roundToPx() }
 
     var input by remember { mutableStateOf("") }
+    var fullscreenMessageId by rememberSaveable { mutableStateOf<String?>(null) }
+    var fullscreenProposalId by rememberSaveable { mutableStateOf<String?>(null) }
+    val fullscreenTarget = remember(ui.messages, fullscreenMessageId, fullscreenProposalId) {
+        val msgId = fullscreenMessageId ?: return@remember null
+        val propId = fullscreenProposalId ?: return@remember null
+        val msg = ui.messages.firstOrNull { it.id.toString() == msgId } ?: return@remember null
+        val prop = msg.mealProposals.firstOrNull { it.id == propId } ?: return@remember null
+        msg.id to prop
+    }
 
     val speechPrompt = stringResource(R.string.chef_voice_prompt)
     val speechUnavailableMsg = stringResource(R.string.speech_unavailable)
@@ -119,7 +129,8 @@ fun ChefScreen(
         }
     }
 
-    LaunchedEffect(ui.snackbarMessage) {
+    LaunchedEffect(ui.snackbarMessage, fullscreenTarget == null) {
+        if (fullscreenTarget != null) return@LaunchedEffect
         val msg = ui.snackbarMessage ?: return@LaunchedEffect
         snackbarHost.showSnackbar(msg)
         vm.consumeSnackbar()
@@ -315,6 +326,10 @@ fun ChefScreen(
                                 if (saved == null) vm.saveRecipe(prop) else onOpenRecipe(saved.id)
                             },
                             onDismissMeal = { prop -> vm.dismissMealProposal(msg.id, prop) },
+                            onOpenMealFullscreen = { prop ->
+                                fullscreenMessageId = msg.id.toString()
+                                fullscreenProposalId = prop.id
+                            },
                             onConfirmPantry = { prop -> vm.confirmPantryProposal(msg.id, prop) },
                             onDismissPantry = { prop -> vm.dismissPantryProposal(msg.id, prop) },
                             onConfirmShopping = { prop -> vm.confirmShoppingProposal(msg.id, prop) },
@@ -327,6 +342,35 @@ fun ChefScreen(
             }
         }
     }
+
+    fullscreenTarget?.let { (msgId, prop) ->
+        ChefRecipeFullscreenDialog(
+            proposal = prop,
+            isSaved = ui.savedVersionOf(prop) != null,
+            snackbarMessage = ui.snackbarMessage,
+            onConsumeSnackbar = vm::consumeSnackbar,
+            onClose = {
+                fullscreenMessageId = null
+                fullscreenProposalId = null
+            },
+            onAddMissingToShopping = { vm.addMissingToShopping(msgId, prop) },
+            onCookAndSendToFudAi = { deduct ->
+                vm.cookAndSendToFudAi(context, msgId, prop, deduct)
+            },
+            onCopyText = { vm.copyRecipeText(context, prop) },
+            onSave = {
+                val saved = ui.savedVersionOf(prop)
+                if (saved == null) {
+                    vm.saveRecipe(prop)
+                } else {
+                    fullscreenMessageId = null
+                    fullscreenProposalId = null
+                    onOpenRecipe(saved.id)
+                }
+            },
+            onDismiss = { vm.dismissMealProposal(msgId, prop) }
+        )
+    }
 }
 
 @Composable
@@ -338,6 +382,7 @@ private fun ChefMessageItem(
     isRecipeSaved: (com.youramon.pantrymon.model.ChefMealProposal) -> Boolean,
     onSaveRecipe: (com.youramon.pantrymon.model.ChefMealProposal) -> Unit,
     onDismissMeal: (com.youramon.pantrymon.model.ChefMealProposal) -> Unit,
+    onOpenMealFullscreen: (com.youramon.pantrymon.model.ChefMealProposal) -> Unit,
     onConfirmPantry: (com.youramon.pantrymon.model.ChefPantryProposal) -> Unit,
     onDismissPantry: (com.youramon.pantrymon.model.ChefPantryProposal) -> Unit,
     onConfirmShopping: (com.youramon.pantrymon.model.ChefShoppingProposal) -> Unit,
@@ -389,7 +434,8 @@ private fun ChefMessageItem(
                 onCopyText = { onCopyRecipe(prop) },
                 isSaved = isRecipeSaved(prop),
                 onSave = { onSaveRecipe(prop) },
-                onDismiss = { onDismissMeal(prop) }
+                onDismiss = { onDismissMeal(prop) },
+                onOpenFullscreen = { onOpenMealFullscreen(prop) }
             )
         }
 

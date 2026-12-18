@@ -128,6 +128,8 @@
     <string name="chef_cooked_deducted_sent">Vorrat aktualisiert &amp; Rezept an Fud AI übergeben</string>
     <string name="chef_recipe_copied">Rezept in die Zwischenablage kopiert</string>
     <string name="chef_recipe_card_title">Rezeptvorschlag</string>
+    <string name="chef_recipe_fullscreen_open">Im Vollbild öffnen</string>
+    <string name="chef_steps_title">Zubereitung</string>
     <string name="chef_meal_prep_minutes">%1$d Min</string>
     <string name="chef_meal_fiber">%1$dg Ballaststoffe</string>
     <string name="chef_meal_from_pantry">Aus deinem Vorrat:</string>

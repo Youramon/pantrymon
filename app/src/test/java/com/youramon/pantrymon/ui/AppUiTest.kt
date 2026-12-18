@@ -549,4 +549,77 @@ class AppUiTest {
         rule.onNodeWithTag("microwaveSwitch").assertIsOn()
         assertThumbOnRight("microwaveSwitch", "afterToggleAndScroll")
     }
+
+    @Test fun chatRecipeCardOpensInFullscreenAndClosesBackToChat() {
+        runBlocking {
+            container.pantryRepository.addItems(
+                listOf(PantryItemDraft(name = "Kokosmilch", quantity = 400.0, unit = "ml"))
+            )
+            container.chefRepository.append(
+                ChefMessage(
+                    isUser = false,
+                    content = "Hier ist ein passendes Abendessen.",
+                    mealProposals = listOf(
+                        ChefMealProposal(
+                            name = "Thai-Curry",
+                            servings = 2.0,
+                            prepTimeMinutes = 25,
+                            calories = 640,
+                            protein = 35.0,
+                            carbs = 65.0,
+                            fat = 24.0,
+                            pantryIngredients = listOf(ChefIngredientUsage("Kokosmilch", 200.0, "ml")),
+                            missingIngredients = listOf(ChefIngredientUsage("Currypaste", 2.0, "EL")),
+                            instructions = listOf(
+                                "Currypaste anbraten.",
+                                "Mit Kokosmilch ablöschen.",
+                                "Gemüse zugeben.",
+                                "Kurz köcheln lassen.",
+                                "Mit Fischsauce abschmecken.",
+                                "Mit Limette servieren."
+                            ),
+                            whyItFits = "Verbraucht vorhandene Kokosmilch."
+                        )
+                    )
+                )
+            )
+        }
+
+        rule.onAllNodesWithText("Koch-KI").onFirst().performClick()
+        waitForText("Thai-Curry")
+        waitForText("6 Zubereitungsschritte anzeigen")
+
+        rule.onNodeWithText("Thai-Curry").performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithTag("chefRecipeFullscreen").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("chefRecipeFullscreen").assertIsDisplayed()
+        rule.onNode(
+            hasText("6. Mit Limette servieren.") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("chefRecipeFullscreen"))
+        ).performScrollTo().assertIsDisplayed()
+
+        rule.onNode(
+            hasText("Fehlendes auf Einkaufsliste") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("chefRecipeFullscreen"))
+        ).performScrollTo().performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodes(
+                hasText("Fehlende Zutaten auf Einkaufsliste") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("chefRecipeFullscreen"))
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        rule.onNodeWithContentDescription("Schließen").performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithTag("chefRecipeFullscreen").fetchSemanticsNodes().isEmpty()
+        }
+        rule.onNodeWithText("Fehlende Zutaten auf Einkaufsliste").performScrollTo().assertIsDisplayed()
+
+        rule.onNodeWithContentDescription("Im Vollbild öffnen").performScrollTo().performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithTag("chefRecipeFullscreen").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithContentDescription("Schließen").performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithTag("chefRecipeFullscreen").fetchSemanticsNodes().isEmpty()
+        }
+    }
 }
