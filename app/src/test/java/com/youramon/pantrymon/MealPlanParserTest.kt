@@ -136,4 +136,61 @@ class MealPlanParserTest {
         assertEquals("A", assigned.getValue(monday.id).title)
         assertEquals("B", assigned.getValue(tuesday.id).title)
     }
+
+    @Test
+    fun `planner prompts include finite stock budget rules, reserved usages, and depleted items`() {
+        val coconut = com.youramon.pantrymon.model.PantryItem(
+            name = "Kokosmilch",
+            quantity = 1.0,
+            unit = "cans",
+            location = PantryLocation.PANTRY
+        )
+        val targets = com.youramon.pantrymon.model.NutritionProfile().computeTargets()
+        val slot = MealPlanSlot("2026-12-20_dinner", "2026-12-20", MealSlotType.DINNER)
+        val earlierSlot = MealPlanSlot(
+            id = "2026-12-19_lunch",
+            dateIso = "2026-12-19",
+            slotType = MealSlotType.LUNCH,
+            meal = PlannedMeal(title = "Lachs-Bowl", calories = 600, protein = 40.0)
+        )
+        val prefs = com.youramon.pantrymon.model.CookingPreferences(pantryOnlyMode = true)
+        val today = java.time.LocalDate.of(2026, 12, 19)
+
+        val weekPrompt = MealPlanParser.buildWeekPlanPrompt(
+            slotsToGenerate = listOf(slot),
+            alreadyPlannedSlots = listOf(earlierSlot),
+            pantryItems = listOf(coconut),
+            targets = targets,
+            preferences = prefs,
+            allergens = emptyList(),
+            today = today,
+            depletedPantryNames = listOf("Lachsfilet"),
+            reservedPantryUsage = mapOf(coconut.id to "200 ml")
+        )
+        assertTrue(weekPrompt.contains("FINITE remaining stock budget"))
+        assertTrue(weekPrompt.contains("ingredient_amount × servings"))
+        assertTrue(weekPrompt.contains("do NOT exceed the listed remaining stock quantities"))
+        assertTrue(weekPrompt.contains("ALREADY deducted from Available Pantry Inventory below"))
+        assertTrue(weekPrompt.contains("[already used in planned meals: 200 ml]"))
+        assertTrue(weekPrompt.contains("## Already Depleted by Earlier Planned Meals"))
+        assertTrue(weekPrompt.contains("Lachsfilet"))
+
+        val rerollPrompt = MealPlanParser.buildSingleSlotRerollPrompt(
+            targetSlot = slot,
+            extraHint = null,
+            sameDayOtherSlots = emptyList(),
+            weekMealTitles = listOf("Lachs-Bowl"),
+            pantryItems = listOf(coconut),
+            targets = targets,
+            preferences = prefs,
+            allergens = emptyList(),
+            today = today,
+            depletedPantryNames = listOf("Lachsfilet"),
+            reservedPantryUsage = mapOf(coconut.id to "200 ml")
+        )
+        assertTrue(rerollPrompt.contains("ALREADY excludes quantities reserved by other planned meals"))
+        assertTrue(rerollPrompt.contains("[already used in planned meals: 200 ml]"))
+        assertTrue(rerollPrompt.contains("## Already Depleted by Earlier Planned Meals"))
+        assertTrue(rerollPrompt.contains("Lachsfilet"))
+    }
 }

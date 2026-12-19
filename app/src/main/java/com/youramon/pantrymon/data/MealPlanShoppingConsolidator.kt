@@ -7,7 +7,10 @@ import com.youramon.pantrymon.model.PantryCategory
 import com.youramon.pantrymon.model.PantryItem
 import com.youramon.pantrymon.model.PantryLocation
 import com.youramon.pantrymon.model.PantryUnits
+import com.youramon.pantrymon.model.PlannedMeal
+import java.time.LocalDate
 import java.util.Locale
+import java.util.UUID
 
 object MealPlanShoppingConsolidator {
 
@@ -318,5 +321,450 @@ object MealPlanShoppingConsolidator {
         if (name.endsWith("s") && name.length > 3) add(name.dropLast(1))
         if (name.endsWith("n") && name.length > 4) add(name.dropLast(1))
         if (name.endsWith("e") && name.length > 4) add(name.dropLast(1))
+    }
+
+    data class ProjectedPantryStock(
+        val remainingItems: List<PantryItem>,
+        val depletedItemNames: List<String>,
+        val reservedUsageByItemId: Map<UUID, String> = emptyMap()
+    )
+
+    private data class WorkingPantryEntry(
+        val original: PantryItem,
+        val normalizedName: String,
+        var quantity: Double?,
+        var unit: String?,
+        var depleted: Boolean = false,
+        val unsubtractedUsages: MutableList<Pair<Double?, String?>> = mutableListOf()
+    )
+
+    private data class DeductionOutcome(
+        val deductedAny: Boolean,
+        val remainingDemandQty: Double,
+        val remainingDemandUnit: String?,
+        val totalConsumedQty: Double?,
+        val totalConsumedUnit: String?,
+        val depletedIndices: List<Int>
+    )
+
+    private val SINGLE_CONTAINER_UNITS = setOf("pcs", "pack", "cans", "jar", "bunch")
+
+    fun projectRemainingPantry(
+        pantryItems: List<PantryItem>,
+        plannedSlots: List<MealPlanSlot>,
+        today: LocalDate = LocalDate.now()
+    ): ProjectedPantryStock {
+        val activeSlots = plannedSlots
+            .filter { !it.cooked && it.mode != MealSlotMode.LEFTOVER && it.meal != null }
+            .sortedWith(compareBy<MealPlanSlot> { it.dateIso }.thenBy { it.slotType.sortOrder })
+
+        if (pantryItems.isEmpty() || activeSlots.isEmpty()) {
+            return ProjectedPantryStock(remainingItems = pantryItems, depletedItemNames = emptyList())
+        }
+
+        val working = toWorkingEntries(pantryItems, today)
+
+        for (slot in activeSlots) {
+            val meal = slot.meal ?: continue
+            val servingsFactor = slot.servings.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+            for (rawIngredient in meal.ingredients) {
+                val scaled = rawIngredient.scaled(servingsFactor)
+                val cleanName = scaled.name.trim()
+                if (cleanName.isEmpty()) continue
+                val wantedNorm = PantryItem.normalizeIngredientName(cleanName)
+                val primaryQty = scaled.amount?.takeIf { it.isFinite() && it > 0.0 }
+                    ?: scaled.grams?.takeIf { it.isFinite() && it > 0.0 }
+                    ?: continue
+                val primaryUnit = when {
+                    scaled.amount != null && scaled.amount > 0.0 -> PantryUnits.normalize(scaled.unit)
+                    scaled.grams != null && scaled.grams > 0.0 -> "g"
+                    else -> PantryUnits.normalize(scaled.unit)
+                }
+                val fallbackGrams = scaled.grams?.takeIf { it.isFinite() && it > 0.0 }
+
+                val matchingIndices = findMatchingWorkingIndices(wantedNorm, working, includeDepleted = false)
+                if (matchingIndices.isEmpty()) continue
+
+                val outcome = applyDeduction(working, matchingIndices, primaryQty, primaryUnit, fallbackGrams)
+                if (!outcome.deductedAny) {
+                    val firstEntry = working[matchingIndices.first()]
+                    if (firstEntry.original.category != PantryCategory.SPICES_CONDIMENTS) {
+                        firstEntry.unsubtractedUsages += primaryQty to primaryUnit
+                    }
+                }
+            }
+        }
+
+        val remainingItems = working
+            .filterNot { it.depleted }
+            .map { entry ->
+                val origQty = entry.original.quantity?.takeIf { it.isFinite() && it > 0.0 }
+                val origUnit = PantryUnits.normalize(entry.original.unit)
+                if (entry.quantity == origQty && entry.unit == origUnit) {
+                    entry.original
+                } else {
+                    entry.original.copy(quantity = entry.quantity, unit = entry.unit)
+                }
+            }
+
+        val remainingNormNames = remainingItems.map { it.normalizedName() }.toSet()
+        val seenDepleted = HashSet<String>()
+        val depletedItemNames = working
+            .filter { it.depleted && it.normalizedName !in remainingNormNames }
+            .mapNotNull { entry ->
+                entry.original.name.takeIf { seenDepleted.add(entry.normalizedName) }
+            }
+
+        val reservedUsageByItemId = buildMap {
+            for (entry in working) {
+                if (entry.depleted || entry.unsubtractedUsages.isEmpty()) continue
+                val formatted = formatCombinedUsages(entry.unsubtractedUsages)
+                if (formatted.isNotEmpty()) {
+                    put(entry.original.id, formatted)
+                }
+            }
+        }
+
+        return ProjectedPantryStock(
+            remainingItems = remainingItems,
+            depletedItemNames = depletedItemNames,
+            reservedUsageByItemId = reservedUsageByItemId
+        )
+    }
+
+    fun findIntraBatchOverusedSlotIds(
+        batch: List<MealPlanSlot>,
+        generatedMeals: Map<String, PlannedMeal>,
+        availablePantry: List<PantryItem>,
+        depletedBeforeBatch: Set<String> = emptySet(),
+        pantryOnlyMode: Boolean = false,
+        today: LocalDate = LocalDate.now()
+    ): Set<String> {
+        val working = toWorkingEntries(availablePantry, today)
+        val depletedBeforeNorm = depletedBeforeBatch
+            .map(PantryItem::normalizeIngredientName)
+            .filter { it.isNotEmpty() }
+            .toSet()
+        val depletedDuringBatch = mutableSetOf<String>()
+        val usedSingleContainerIds = mutableSetOf<UUID>()
+        val conflictingSlotIds = linkedSetOf<String>()
+
+        val sortedBatch = batch.sortedWith(compareBy<MealPlanSlot> { it.dateIso }.thenBy { it.slotType.sortOrder })
+
+        for (slot in sortedBatch) {
+            val meal = generatedMeals[slot.id] ?: continue
+            val canRepair = slot.mode == MealSlotMode.AI_GENERATE
+            val servingsFactor = slot.servings.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+            val hintLower = slot.userPrompt?.lowercase(Locale.ROOT).orEmpty()
+
+            if (canRepair && hasIntraBatchConflict(
+                    meal = meal,
+                    servingsFactor = servingsFactor,
+                    hintLower = hintLower,
+                    working = working,
+                    depletedDuringBatch = depletedDuringBatch,
+                    depletedBeforeNorm = depletedBeforeNorm,
+                    usedSingleContainerIds = usedSingleContainerIds,
+                    pantryOnlyMode = pantryOnlyMode,
+                    today = today
+                )
+            ) {
+                conflictingSlotIds += slot.id
+                continue
+            }
+
+            // Apply non-conflicting (or non-repairable fixed) slot deductions to working stock.
+            for (rawIngredient in meal.ingredients) {
+                val scaled = rawIngredient.scaled(servingsFactor)
+                val cleanName = scaled.name.trim()
+                if (cleanName.isEmpty()) continue
+                val wantedNorm = PantryItem.normalizeIngredientName(cleanName)
+                val primaryQty = scaled.amount?.takeIf { it.isFinite() && it > 0.0 }
+                    ?: scaled.grams?.takeIf { it.isFinite() && it > 0.0 }
+                    ?: continue
+                val primaryUnit = when {
+                    scaled.amount != null && scaled.amount > 0.0 -> PantryUnits.normalize(scaled.unit)
+                    scaled.grams != null && scaled.grams > 0.0 -> "g"
+                    else -> PantryUnits.normalize(scaled.unit)
+                }
+                val fallbackGrams = scaled.grams?.takeIf { it.isFinite() && it > 0.0 }
+
+                val matchingIndices = findMatchingWorkingIndices(wantedNorm, working, includeDepleted = false)
+                if (matchingIndices.isEmpty()) continue
+
+                val outcome = applyDeduction(working, matchingIndices, primaryQty, primaryUnit, fallbackGrams)
+                if (outcome.deductedAny) {
+                    for (idx in outcome.depletedIndices) {
+                        val entry = working[idx]
+                        if (entry.original.category != PantryCategory.SPICES_CONDIMENTS) {
+                            val stillHasSameName = working.any {
+                                !it.depleted && it.normalizedName == entry.normalizedName
+                            }
+                            if (!stillHasSameName) {
+                                depletedDuringBatch += entry.normalizedName
+                            }
+                        }
+                    }
+                } else {
+                    val firstEntry = working[matchingIndices.first()]
+                    if (firstEntry.original.category != PantryCategory.SPICES_CONDIMENTS &&
+                        firstEntry.quantity != null &&
+                        firstEntry.quantity!! <= 1.0 &&
+                        firstEntry.unit in SINGLE_CONTAINER_UNITS
+                    ) {
+                        usedSingleContainerIds += firstEntry.original.id
+                    }
+                }
+            }
+        }
+
+        return conflictingSlotIds
+    }
+
+    private fun hasIntraBatchConflict(
+        meal: PlannedMeal,
+        servingsFactor: Double,
+        hintLower: String,
+        working: List<WorkingPantryEntry>,
+        depletedDuringBatch: Set<String>,
+        depletedBeforeNorm: Set<String>,
+        usedSingleContainerIds: Set<UUID>,
+        pantryOnlyMode: Boolean,
+        today: LocalDate
+    ): Boolean {
+        val sim = working.map { it.copy(unsubtractedUsages = it.unsubtractedUsages.toMutableList()) }
+        for (rawIngredient in meal.ingredients) {
+            val scaled = rawIngredient.scaled(servingsFactor)
+            val cleanName = scaled.name.trim()
+            if (cleanName.isEmpty()) continue
+            val wantedNorm = PantryItem.normalizeIngredientName(cleanName)
+            if (!pantryOnlyMode && rawIngredient.category == PantryCategory.SPICES_CONDIMENTS) continue
+            if (wantedNorm.length >= 3 && hintLower.contains(wantedNorm)) continue
+
+            val primaryQty = scaled.amount?.takeIf { it.isFinite() && it > 0.0 }
+                ?: scaled.grams?.takeIf { it.isFinite() && it > 0.0 }
+                ?: continue
+            val primaryUnit = when {
+                scaled.amount != null && scaled.amount > 0.0 -> PantryUnits.normalize(scaled.unit)
+                scaled.grams != null && scaled.grams > 0.0 -> "g"
+                else -> PantryUnits.normalize(scaled.unit)
+            }
+            val fallbackGrams = scaled.grams?.takeIf { it.isFinite() && it > 0.0 }
+
+            val matchingIndices = findMatchingWorkingIndices(wantedNorm, sim, includeDepleted = false)
+
+            // 1. Reusing an ingredient already depleted by an earlier slot in this batch (or before batch in strict mode)
+            if (nameMatchesNormalizedSet(wantedNorm, depletedDuringBatch) ||
+                (pantryOnlyMode && nameMatchesNormalizedSet(wantedNorm, depletedBeforeNorm))
+            ) {
+                if (matchingIndices.isEmpty()) return true
+            }
+
+            if (matchingIndices.isEmpty()) continue
+
+            val matchingEntries = matchingIndices.map { sim[it] }
+            val outcome = applyDeduction(sim, matchingIndices, primaryQty, primaryUnit, fallbackGrams)
+
+            // 2. Simulating subtraction leaves remaining demand > 0
+            if (outcome.deductedAny && outcome.remainingDemandQty > 1e-6) {
+                if (pantryOnlyMode) return true
+                val allExpiringSoon = matchingEntries.all { entry ->
+                    entry.original.category != PantryCategory.SPICES_CONDIMENTS &&
+                        entry.original.daysUntilExpiry(today)?.let { it <= 7L } == true
+                }
+                if (allExpiringSoon && outcome.totalConsumedQty != null) {
+                    val moreShortThanAvailable = subtractCompat(
+                        availQty = outcome.remainingDemandQty,
+                        entryUnit = outcome.remainingDemandUnit,
+                        useQty = outcome.totalConsumedQty,
+                        useUnit = outcome.totalConsumedUnit
+                    ) is PantryUnits.SubtractionResult.Remaining
+                    if (moreShortThanAvailable) return true
+                }
+            }
+
+            // 3. Incompatible-unit hit on a single-container item already touched by an earlier slot
+            if (!outcome.deductedAny && matchingEntries.first().original.id in usedSingleContainerIds) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun toWorkingEntries(pantryItems: List<PantryItem>, today: LocalDate): List<WorkingPantryEntry> =
+        pantryItems
+            .sortedWith(
+                compareBy<PantryItem> { it.daysUntilExpiry(today) ?: Long.MAX_VALUE }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            )
+            .map { item ->
+                WorkingPantryEntry(
+                    original = item,
+                    normalizedName = item.normalizedName(),
+                    quantity = item.quantity?.takeIf { it.isFinite() && it > 0.0 },
+                    unit = PantryUnits.normalize(item.unit)
+                )
+            }
+
+    private fun applyDeduction(
+        working: List<WorkingPantryEntry>,
+        matchingIndices: List<Int>,
+        primaryQty: Double,
+        primaryUnit: String?,
+        fallbackGrams: Double?
+    ): DeductionOutcome {
+        val firstAttempt = tryApplyDeductionAttempt(working, matchingIndices, primaryQty, primaryUnit)
+        if (!firstAttempt.deductedAny && fallbackGrams != null && primaryUnit != "g") {
+            return tryApplyDeductionAttempt(working, matchingIndices, fallbackGrams, "g")
+        }
+        return firstAttempt
+    }
+
+    private fun tryApplyDeductionAttempt(
+        working: List<WorkingPantryEntry>,
+        matchingIndices: List<Int>,
+        useQty: Double,
+        useUnit: String?
+    ): DeductionOutcome {
+        var remainingDemandQty = useQty
+        var remainingDemandUnit = useUnit
+        var deductedAny = false
+        var totalConsumedQty: Double? = null
+        var totalConsumedUnit: String? = null
+        val depletedIndices = mutableListOf<Int>()
+
+        for (idx in matchingIndices) {
+            if (remainingDemandQty <= 1e-6) break
+            val entry = working[idx]
+            val availQty = entry.quantity
+            if (entry.depleted || availQty == null || availQty <= 0.0) continue
+
+            when (val sub = subtractCompat(availQty, entry.unit, remainingDemandQty, remainingDemandUnit)) {
+                is PantryUnits.SubtractionResult.Remaining -> {
+                    val consumedQty = remainingDemandQty
+                    val consumedUnit = remainingDemandUnit
+                    entry.quantity = sub.quantity
+                    entry.unit = sub.unit
+                    deductedAny = true
+                    val merged = mergeUsed(totalConsumedQty, totalConsumedUnit, consumedQty, consumedUnit)
+                    totalConsumedQty = merged?.first ?: consumedQty
+                    totalConsumedUnit = merged?.second ?: consumedUnit
+                    remainingDemandQty = 0.0
+                }
+                PantryUnits.SubtractionResult.Depleted -> {
+                    val availUnit = entry.unit
+                    entry.quantity = 0.0
+                    entry.depleted = true
+                    deductedAny = true
+                    depletedIndices += idx
+                    val merged = mergeUsed(totalConsumedQty, totalConsumedUnit, availQty, availUnit)
+                    totalConsumedQty = merged?.first ?: availQty
+                    totalConsumedUnit = merged?.second ?: availUnit
+
+                    when (val leftover = subtractCompat(remainingDemandQty, remainingDemandUnit, availQty, availUnit)) {
+                        is PantryUnits.SubtractionResult.Remaining -> {
+                            remainingDemandQty = leftover.quantity
+                            remainingDemandUnit = leftover.unit
+                        }
+                        else -> {
+                            remainingDemandQty = 0.0
+                        }
+                    }
+                }
+                PantryUnits.SubtractionResult.Incompatible -> Unit
+            }
+        }
+
+        return DeductionOutcome(
+            deductedAny = deductedAny,
+            remainingDemandQty = remainingDemandQty,
+            remainingDemandUnit = remainingDemandUnit,
+            totalConsumedQty = totalConsumedQty,
+            totalConsumedUnit = totalConsumedUnit,
+            depletedIndices = depletedIndices
+        )
+    }
+
+    private fun subtractCompat(
+        availQty: Double,
+        entryUnit: String?,
+        useQty: Double,
+        useUnit: String?
+    ): PantryUnits.SubtractionResult {
+        val normEntry = PantryUnits.normalize(entryUnit)
+        val normUse = PantryUnits.normalize(useUnit)
+        val effectiveUseUnit = if (normEntry == null && normUse == "pcs") null else normUse
+        return PantryUnits.subtractQuantity(
+            currentQty = availQty,
+            currentUnit = normEntry,
+            usedQty = useQty,
+            usedUnit = effectiveUseUnit
+        )
+    }
+
+    private fun findMatchingWorkingIndices(
+        wantedNorm: String,
+        entries: List<WorkingPantryEntry>,
+        includeDepleted: Boolean
+    ): List<Int> {
+        if (wantedNorm.isEmpty()) return emptyList()
+        val wantedVariants = nameVariants(wantedNorm)
+        val exactOrVariant = entries.indices.filter { i ->
+            if (!includeDepleted && entries[i].depleted) return@filter false
+            val candidate = entries[i].normalizedName
+            candidate == wantedNorm || candidate in wantedVariants || wantedNorm in nameVariants(candidate)
+        }
+        if (exactOrVariant.isNotEmpty()) return exactOrVariant
+
+        if (wantedNorm.length >= 4) {
+            return entries.indices.filter { i ->
+                if (!includeDepleted && entries[i].depleted) return@filter false
+                val candidate = entries[i].normalizedName
+                candidate.length >= 4 && (candidate.contains(wantedNorm) || wantedNorm.contains(candidate))
+            }
+        }
+        return emptyList()
+    }
+
+    private fun nameMatchesNormalizedSet(wantedNorm: String, normalizedSet: Set<String>): Boolean {
+        if (wantedNorm.isEmpty() || normalizedSet.isEmpty()) return false
+        val wantedVariants = nameVariants(wantedNorm)
+        if (normalizedSet.any { candidate ->
+                candidate == wantedNorm || candidate in wantedVariants || wantedNorm in nameVariants(candidate)
+            }
+        ) return true
+        if (wantedNorm.length >= 4) {
+            return normalizedSet.any { candidate ->
+                candidate.length >= 4 && (candidate.contains(wantedNorm) || wantedNorm.contains(candidate))
+            }
+        }
+        return false
+    }
+
+    private fun formatCombinedUsages(usages: List<Pair<Double?, String?>>): String {
+        val buckets = mutableListOf<Pair<Double?, String?>>()
+        for ((qty, unit) in usages) {
+            if (qty == null) continue
+            val normUnit = PantryUnits.normalize(unit)
+            var merged = false
+            for (i in buckets.indices) {
+                val (bQty, bUnit) = buckets[i]
+                if (bQty == null) continue
+                val combined = PantryUnits.combineQuantities(bQty, bUnit, qty, normUnit)
+                if (combined != null) {
+                    buckets[i] = combined
+                    merged = true
+                    break
+                } else if (bUnit == null && normUnit == null) {
+                    buckets[i] = (bQty + qty) to null
+                    merged = true
+                    break
+                }
+            }
+            if (!merged) {
+                buckets += qty to normUnit
+            }
+        }
+        return buckets.mapNotNull { (q, u) -> PantryUnits.formatQuantity(q, u) }.joinToString(", ")
     }
 }

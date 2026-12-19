@@ -23,6 +23,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.round
 import kotlin.math.roundToInt
 
@@ -43,7 +44,9 @@ object MealPlanParser {
         today: LocalDate = LocalDate.now(),
         todayActivityNote: String? = null,
         languageGerman: Boolean = Locale.getDefault().language.equals("de", ignoreCase = true),
-        recentDishes: List<String> = emptyList()
+        recentDishes: List<String> = emptyList(),
+        depletedPantryNames: List<String> = emptyList(),
+        reservedPantryUsage: Map<UUID, String> = emptyMap()
     ): String {
         val locale = if (languageGerman) Locale.GERMAN else Locale.ENGLISH
         val langName = if (languageGerman) "German" else "English"
@@ -57,7 +60,9 @@ object MealPlanParser {
             appendLine("IMPORTANT (Compact Mode - Variante 1):")
             appendLine("- Generate ONLY dish title, 1-sentence summary, prep_time_minutes, macros PER 1 SERVING, and exact ingredients PER 1 SERVING.")
             appendLine("- Do NOT include cooking steps or an instructions field (steps are fetched lazily later when cooking).")
-            appendLine("- Reuse perishable pantry ingredients across the week (especially items expiring soon) to minimize food waste.")
+            appendLine("- Treat quantities in Available Pantry Inventory as a FINITE remaining stock budget (already minus earlier planned meals). Remember each slot consumes ingredient_amount × servings.")
+            appendLine("- Prioritize soonest-expiring pantry items on the EARLIEST target slots first. Once earlier slot(s) use up a pantry item's available quantity, treat its remaining pantry stock as 0 and do NOT reuse it in later slots as an available/expiring pantry ingredient. Only split an item across multiple slots if its remaining quantity is genuinely large enough for all of them.")
+            appendLine("- When using a pantry item, prefer the same unit listed in Available Pantry Inventory (e.g. g, ml, pcs, cans, pack) so remaining quantities track accurately.")
             appendLine("- Avoid duplicate dishes across the week unless explicitly requested.")
             appendLine()
             appendDailyTargetsAndPrefs(this, targets, preferences, allergens, recentDishes)
@@ -66,10 +71,17 @@ object MealPlanParser {
                 appendLine("- $it")
                 appendLine()
             }
-            appendPantrySection(this, sortedPantry, pantryItems.size, today)
+            appendPantrySection(
+                sb = this,
+                sortedPantry = sortedPantry,
+                totalPantryCount = pantryItems.size,
+                today = today,
+                depletedPantryNames = depletedPantryNames,
+                reservedPantryUsage = reservedPantryUsage
+            )
 
             if (alreadyPlannedSlots.isNotEmpty()) {
-                appendLine("## Already Planned in This Week (balance macros and share ingredients with these)")
+                appendLine("## Already Planned in This Week (balance macros and avoid repeating dishes; their ingredients are ALREADY deducted from Available Pantry Inventory below)")
                 alreadyPlannedSlots.forEach { slot ->
                     val meal = slot.meal ?: return@forEach
                     val dayName = formattedDayLabel(slot.dateIso, locale)
@@ -118,7 +130,9 @@ object MealPlanParser {
         today: LocalDate = LocalDate.now(),
         todayActivityNote: String? = null,
         languageGerman: Boolean = Locale.getDefault().language.equals("de", ignoreCase = true),
-        recentDishes: List<String> = emptyList()
+        recentDishes: List<String> = emptyList(),
+        depletedPantryNames: List<String> = emptyList(),
+        reservedPantryUsage: Map<UUID, String> = emptyMap()
     ): String {
         val locale = if (languageGerman) Locale.GERMAN else Locale.ENGLISH
         val langName = if (languageGerman) "German" else "English"
@@ -132,6 +146,7 @@ object MealPlanParser {
             appendLine("You are Pantrymon AI Meal Planner. Suggest ONE fresh alternative meal for this single slot.")
             appendLine("Language: Write title, summary, and ingredient names in $langName.")
             appendLine("IMPORTANT: Omit step-by-step cooking instructions (compact Variante 1 format). All amounts & macros MUST be per 1 serving.")
+            appendLine("- Available Pantry Inventory below ALREADY excludes quantities reserved by other planned meals — do NOT assume depleted items are still left in the pantry.")
             appendLine()
             appendDailyTargetsAndPrefs(this, targets, preferences, allergens, recentDishes)
             todayActivityNote?.let {
@@ -139,7 +154,14 @@ object MealPlanParser {
                 appendLine("- $it")
                 appendLine()
             }
-            appendPantrySection(this, sortedPantry, pantryItems.size, today)
+            appendPantrySection(
+                sb = this,
+                sortedPantry = sortedPantry,
+                totalPantryCount = pantryItems.size,
+                today = today,
+                depletedPantryNames = depletedPantryNames,
+                reservedPantryUsage = reservedPantryUsage
+            )
 
             if (sameDayOtherSlots.isNotEmpty()) {
                 appendLine("## Other Meals on ${formattedDayLabel(targetSlot.dateIso, locale)}")
@@ -367,7 +389,7 @@ object MealPlanParser {
             sb.appendLine("- Eating out allowed: for at most one or two slots per week where it fits, the dish may be an eating-out option (doner, falafel/jufka, chicken wrap, burger, etc.) instead of a home-cooked meal; give a rough kcal/macro estimate and a short ingredients list of its main components.")
         }
         if (preferences.pantryOnlyMode) {
-            sb.appendLine("- Pantry-only mode (STRICT): ONLY plan dishes using ingredients already listed in the Available Pantry Inventory below (plus basic water/salt/pepper). Do NOT include any new ingredients that need to be bought. Give HIGHEST priority to items expiring soon.")
+            sb.appendLine("- Pantry-only mode (STRICT): ONLY plan dishes using ingredients already listed in the Available Pantry Inventory below (plus basic water/salt/pepper). Do NOT include any new ingredients that need to be bought. Give HIGHEST priority to items expiring soon and do NOT exceed the listed remaining stock quantities.")
         } else {
             sb.appendLine("- Ingredient priority: Prefer ingredients already in the Available Pantry Inventory below — giving HIGHEST priority to items expiring soon — while new ingredients may be added when helpful for variety or nutrition targets.")
         }
@@ -389,7 +411,9 @@ object MealPlanParser {
         sb: StringBuilder,
         sortedPantry: List<PantryItem>,
         totalPantryCount: Int,
-        today: LocalDate
+        today: LocalDate,
+        depletedPantryNames: List<String> = emptyList(),
+        reservedPantryUsage: Map<UUID, String> = emptyMap()
     ) {
         val header = if (sortedPantry.size < totalPantryCount) {
             "## Available Pantry Inventory (top ${sortedPantry.size} of $totalPantryCount soonest-expiring items)"
@@ -409,8 +433,16 @@ object MealPlanParser {
                     days <= 5 -> " [expires in ${days}d]"
                     else -> ""
                 }
-                sb.appendLine("- ${item.name}$qty [${item.location.wireValue}]$exp")
+                val reserved = reservedPantryUsage[item.id]
+                    ?.let { " [already used in planned meals: $it]" }
+                    .orEmpty()
+                sb.appendLine("- ${item.name}$qty [${item.location.wireValue}]$exp$reserved")
             }
+        }
+        if (depletedPantryNames.isNotEmpty()) {
+            sb.appendLine()
+            sb.appendLine("## Already Depleted by Earlier Planned Meals (0 left in pantry — do NOT reuse as pantry stock)")
+            sb.appendLine("- ${depletedPantryNames.joinToString(", ")}")
         }
         sb.appendLine()
     }

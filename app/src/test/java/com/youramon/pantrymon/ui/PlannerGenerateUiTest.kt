@@ -94,4 +94,150 @@ class PlannerGenerateUiTest {
         }
         rule.onNodeWithText("Plan generieren (14)").assertExists()
     }
+
+    private fun extractUserPrompt(rawBody: String): String {
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(rawBody) as kotlinx.serialization.json.JsonObject
+        val messages = root["messages"] as kotlinx.serialization.json.JsonArray
+        val first = messages.first() as kotlinx.serialization.json.JsonObject
+        return (first["content"] as kotlinx.serialization.json.JsonPrimitive).content
+    }
+
+    @Test fun rerollAndNextGenerationExcludeDepletedIngredientsFromEarlierMeal() {
+        val weekStart = PlannerUiState.defaultWeekMonday()
+        val satIso = weekStart.plusDays(5).toString()
+        val sunIso = weekStart.plusDays(6).toString()
+        val satSlot = com.youramon.pantrymon.model.MealPlanSlot(
+            id = "${satIso}_lunch",
+            dateIso = satIso,
+            slotType = com.youramon.pantrymon.model.MealSlotType.LUNCH,
+            servings = 1.0,
+            meal = com.youramon.pantrymon.model.PlannedMeal(
+                title = "Lachs-Bowl",
+                calories = 600,
+                protein = 40.0,
+                ingredients = listOf(
+                    com.youramon.pantrymon.model.PlannedIngredient(
+                        name = "Lachsfilet",
+                        amount = 250.0,
+                        unit = "g",
+                        category = com.youramon.pantrymon.model.PantryCategory.PROTEIN
+                    )
+                )
+            )
+        )
+        val sunSlot = com.youramon.pantrymon.model.MealPlanSlot(
+            id = "${sunIso}_dinner",
+            dateIso = sunIso,
+            slotType = com.youramon.pantrymon.model.MealSlotType.DINNER,
+            servings = 1.0
+        )
+
+        val prompts = mutableListOf<String>()
+        respond { rawBody ->
+            prompts += extractUserPrompt(rawBody)
+            """{"meals":[{"slot_id":"${sunSlot.id}","title":"Tofu-Curry","summary":"Vegan.","prep_time_minutes":20,"calories":600,"protein_g":35,"carbs_g":60,"fat_g":18,"fiber_g":8,"ingredients":[{"name":"Tofu","amount":200,"unit":"g","category":"protein","target_location":"fridge"}]}]}"""
+        }
+
+        runBlocking {
+            container.mealPlanRepository.clearWeek(weekStart)
+            container.pantryRepository.clearAll()
+            container.pantryRepository.addItems(
+                listOf(
+                    com.youramon.pantrymon.model.PantryItemDraft(
+                        name = "Lachsfilet",
+                        quantity = 250.0,
+                        unit = "g",
+                        category = com.youramon.pantrymon.model.PantryCategory.PROTEIN,
+                        expiresOn = java.time.LocalDate.now().plusDays(1).toString()
+                    ),
+                    com.youramon.pantrymon.model.PantryItemDraft(
+                        name = "Tofu",
+                        quantity = 400.0,
+                        unit = "g",
+                        category = com.youramon.pantrymon.model.PantryCategory.PROTEIN,
+                        expiresOn = java.time.LocalDate.now().plusDays(4).toString()
+                    )
+                )
+            )
+            container.mealPlanRepository.upsertSlots(listOf(satSlot, sunSlot))
+            container.mealPlanAiService.generateWeekMeals(weekStart)
+            val updatedSun = container.mealPlanRepository.getById(sunSlot.id)!!
+            container.mealPlanAiService.rerollSlot(updatedSun, weekStart)
+        }
+
+        assertEquals(2, prompts.size)
+        prompts.forEach { prompt ->
+            val availableSection = prompt
+                .substringAfter("## Available Pantry Inventory")
+                .substringBefore("## Already Depleted")
+            val depletedSection = prompt
+                .substringAfter("## Already Depleted by Earlier Planned Meals")
+                .substringBefore("\n\n")
+            org.junit.Assert.assertFalse(availableSection.contains("Lachsfilet"))
+            org.junit.Assert.assertTrue(availableSection.contains("Tofu (400 g)"))
+            org.junit.Assert.assertTrue(depletedSection.contains("Lachsfilet"))
+        }
+    }
+
+    @Test fun singleBatchOverDepletionTriggersOneTargetedRepairForLaterSlotOnly() {
+        val weekStart = PlannerUiState.defaultWeekMonday()
+        val satIso = weekStart.plusDays(5).toString()
+        val sunIso = weekStart.plusDays(6).toString()
+        val satSlot = com.youramon.pantrymon.model.MealPlanSlot("${satIso}_lunch", satIso, com.youramon.pantrymon.model.MealSlotType.LUNCH)
+        val sunSlot = com.youramon.pantrymon.model.MealPlanSlot("${sunIso}_dinner", sunIso, com.youramon.pantrymon.model.MealSlotType.DINNER)
+
+        val prompts = mutableListOf<String>()
+        respond { rawBody ->
+            prompts += extractUserPrompt(rawBody)
+            if (prompts.size == 1) {
+                """{"meals":[
+                    {"slot_id":"${satSlot.id}","title":"Lachs-Bowl","summary":"Mit Lachs.","prep_time_minutes":20,"calories":600,"protein_g":42,"carbs_g":50,"fat_g":20,"fiber_g":6,"ingredients":[{"name":"Lachsfilet","amount":250,"unit":"g","category":"protein","target_location":"fridge"}]},
+                    {"slot_id":"${sunSlot.id}","title":"Lachs-Pasta","summary":"Schon leer.","prep_time_minutes":25,"calories":650,"protein_g":40,"carbs_g":65,"fat_g":20,"fiber_g":5,"ingredients":[{"name":"Lachsfilet","amount":200,"unit":"g","category":"protein","target_location":"fridge"}]}
+                ]}"""
+            } else {
+                """{"meals":[
+                    {"slot_id":"${sunSlot.id}","title":"Tofu-Curry","summary":"Mit Tofu.","prep_time_minutes":20,"calories":580,"protein_g":34,"carbs_g":55,"fat_g":18,"fiber_g":8,"ingredients":[{"name":"Tofu","amount":200,"unit":"g","category":"protein","target_location":"fridge"}]}
+                ]}"""
+            }
+        }
+
+        val (savedSat, savedSun) = runBlocking {
+            container.mealPlanRepository.clearWeek(weekStart)
+            container.pantryRepository.clearAll()
+            container.pantryRepository.addItems(
+                listOf(
+                    com.youramon.pantrymon.model.PantryItemDraft(
+                        name = "Lachsfilet",
+                        quantity = 250.0,
+                        unit = "g",
+                        category = com.youramon.pantrymon.model.PantryCategory.PROTEIN,
+                        expiresOn = java.time.LocalDate.now().plusDays(1).toString()
+                    ),
+                    com.youramon.pantrymon.model.PantryItemDraft(
+                        name = "Tofu",
+                        quantity = 400.0,
+                        unit = "g",
+                        category = com.youramon.pantrymon.model.PantryCategory.PROTEIN,
+                        expiresOn = java.time.LocalDate.now().plusDays(4).toString()
+                    )
+                )
+            )
+            container.mealPlanRepository.upsertSlots(listOf(satSlot, sunSlot))
+            container.mealPlanAiService.generateWeekMeals(weekStart)
+            container.mealPlanRepository.getById(satSlot.id)!! to container.mealPlanRepository.getById(sunSlot.id)!!
+        }
+
+        assertEquals(2, prompts.size)
+        val repairPrompt = prompts[1]
+        org.junit.Assert.assertTrue(repairPrompt.contains("## Target Slots to Generate (1)"))
+        org.junit.Assert.assertTrue(repairPrompt.contains(sunSlot.id))
+        org.junit.Assert.assertTrue(repairPrompt.contains("## Already Depleted by Earlier Planned Meals"))
+        val availableInRepair = repairPrompt
+            .substringAfter("## Available Pantry Inventory")
+            .substringBefore("## Already Depleted")
+        org.junit.Assert.assertFalse(availableInRepair.contains("Lachsfilet"))
+        org.junit.Assert.assertTrue(availableInRepair.contains("Tofu (400 g)"))
+        assertEquals("Lachs-Bowl", savedSat.meal?.title)
+        assertEquals("Tofu-Curry", savedSun.meal?.title)
+    }
 }

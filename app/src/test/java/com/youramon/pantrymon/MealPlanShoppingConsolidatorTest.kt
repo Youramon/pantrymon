@@ -162,4 +162,227 @@ class MealPlanShoppingConsolidatorTest {
         assertFalse(result[0].fullyCoveredByPantry)
         assertTrue(result[0].selected)
     }
+
+    @Test
+    fun `projectRemainingPantry depletes expiring items, scales servings, converts units, and ignores cooked and leftovers`() {
+        val today = java.time.LocalDate.of(2026, 12, 19)
+        val pantry = listOf(
+            PantryItem(
+                name = "Lachsfilet",
+                quantity = 250.0,
+                unit = "g",
+                category = PantryCategory.PROTEIN,
+                expiresOn = today.plusDays(1).toString()
+            ),
+            PantryItem(
+                name = "Hähnchenbrust",
+                quantity = 0.5,
+                unit = "kg",
+                category = PantryCategory.PROTEIN,
+                expiresOn = today.plusDays(2).toString()
+            ),
+            PantryItem(
+                name = "Mozzarella",
+                quantity = 1.0,
+                unit = "pack",
+                category = PantryCategory.DAIRY,
+                expiresOn = today.plusDays(1).toString()
+            ),
+            PantryItem(
+                name = "Mozzarella",
+                quantity = 1.0,
+                unit = "pack",
+                category = PantryCategory.DAIRY,
+                expiresOn = today.plusDays(10).toString()
+            ),
+            PantryItem(
+                name = "Avocado",
+                quantity = 2.0,
+                unit = null,
+                category = PantryCategory.PRODUCE,
+                expiresOn = today.plusDays(3).toString()
+            ),
+            PantryItem(
+                name = "Kokosmilch",
+                quantity = 1.0,
+                unit = "cans",
+                category = PantryCategory.CANNED_DRY
+            ),
+            PantryItem(
+                name = "Salz",
+                quantity = 100.0,
+                unit = "g",
+                category = PantryCategory.SPICES_CONDIMENTS
+            )
+        )
+
+        val slots = listOf(
+            MealPlanSlot(
+                id = "2026-12-19_lunch",
+                dateIso = "2026-12-19",
+                slotType = MealSlotType.LUNCH,
+                servings = 2.0,
+                meal = PlannedMeal(
+                    title = "Lachs & Hähnchen Bowl",
+                    ingredients = listOf(
+                        PlannedIngredient(name = "Lachsfilet", amount = 125.0, unit = "g"),
+                        PlannedIngredient(name = "Hähnchenbrust", amount = 150.0, unit = "g"),
+                        PlannedIngredient(name = "Mozzarella", amount = 0.5, unit = "pack"),
+                        PlannedIngredient(name = "Avocado", amount = 0.5, unit = "pcs"),
+                        PlannedIngredient(name = "Kokosmilch", amount = 100.0, unit = "ml"),
+                        PlannedIngredient(name = "Salz", amount = 1.0, unit = "tsp")
+                    )
+                )
+            ),
+            MealPlanSlot(
+                id = "2026-12-20_lunch",
+                dateIso = "2026-12-20",
+                slotType = MealSlotType.LUNCH,
+                mode = MealSlotMode.LEFTOVER,
+                leftoverSourceSlotId = "2026-12-19_lunch",
+                meal = null
+            ),
+            MealPlanSlot(
+                id = "2026-12-19_dinner",
+                dateIso = "2026-12-19",
+                slotType = MealSlotType.DINNER,
+                servings = 1.0,
+                cooked = true,
+                meal = PlannedMeal(
+                    title = "Already cooked",
+                    ingredients = listOf(PlannedIngredient(name = "Hähnchenbrust", amount = 200.0, unit = "g"))
+                )
+            )
+        )
+
+        val projected = MealPlanShoppingConsolidator.projectRemainingPantry(pantry, slots, today)
+
+        // Lachsfilet fully depleted (2 * 125g = 250g)
+        assertEquals(listOf("Lachsfilet"), projected.depletedItemNames)
+        assertTrue(projected.remainingItems.none { it.name == "Lachsfilet" })
+
+        // Hähnchenbrust reduced from 0.5 kg to 200 g (cooked dinner ignored!)
+        val chicken = projected.remainingItems.single { it.name == "Hähnchenbrust" }
+        assertEquals(200.0, chicken.quantity ?: 0.0, 0.01)
+        assertEquals("g", chicken.unit)
+
+        // Soonest-expiring Mozzarella pack fully consumed, later pack still present and NOT depleted
+        val mozzarellaPacks = projected.remainingItems.filter { it.name == "Mozzarella" }
+        assertEquals(1, mozzarellaPacks.size)
+        assertEquals(today.plusDays(10).toString(), mozzarellaPacks.single().expiresOn)
+        assertFalse("Mozzarella" in projected.depletedItemNames)
+
+        // Null-unit pantry item subtracts "pcs" cleanly (2 - 2*0.5 = 1)
+        val avocado = projected.remainingItems.single { it.name == "Avocado" }
+        assertEquals(1.0, avocado.quantity ?: 0.0, 0.01)
+        assertNull(avocado.unit)
+
+        // Incompatible unit recorded for non-spice item, ignored for SPICES_CONDIMENTS
+        val coconutMilk = projected.remainingItems.single { it.name == "Kokosmilch" }
+        val salt = projected.remainingItems.single { it.name == "Salz" }
+        assertEquals("200 ml", projected.reservedUsageByItemId[coconutMilk.id])
+        assertNull(projected.reservedUsageByItemId[salt.id])
+    }
+
+    @Test
+    fun `findIntraBatchOverusedSlotIds flags reused depleted items while allowing valid splits and honoring overrides`() {
+        val today = java.time.LocalDate.of(2026, 12, 19)
+        val pantry = listOf(
+            PantryItem(
+                name = "Lachsfilet",
+                quantity = 250.0,
+                unit = "g",
+                category = PantryCategory.PROTEIN,
+                expiresOn = today.plusDays(1).toString()
+            ),
+            PantryItem(
+                name = "Hähnchenbrust",
+                quantity = 500.0,
+                unit = "g",
+                category = PantryCategory.PROTEIN,
+                expiresOn = today.plusDays(3).toString()
+            ),
+            PantryItem(
+                name = "Currypaste",
+                quantity = 1.0,
+                unit = "jar",
+                category = PantryCategory.SPICES_CONDIMENTS,
+                expiresOn = today.plusDays(2).toString()
+            )
+        )
+
+        val satLunch = MealPlanSlot("2026-12-19_lunch", "2026-12-19", MealSlotType.LUNCH)
+        val sunDinner = MealPlanSlot("2026-12-20_dinner", "2026-12-20", MealSlotType.DINNER)
+        val mealsReusingSalmon = mapOf(
+            satLunch.id to PlannedMeal(
+                title = "Lachs-Bowl",
+                ingredients = listOf(
+                    PlannedIngredient(name = "Lachsfilet", amount = 250.0, unit = "g"),
+                    PlannedIngredient(name = "Currypaste", amount = 2.0, unit = "tbsp", category = PantryCategory.SPICES_CONDIMENTS)
+                )
+            ),
+            sunDinner.id to PlannedMeal(
+                title = "Lachs-Pasta",
+                ingredients = listOf(
+                    PlannedIngredient(name = "Lachsfilet", amount = 200.0, unit = "g"),
+                    PlannedIngredient(name = "Currypaste", amount = 1.0, unit = "tbsp", category = PantryCategory.SPICES_CONDIMENTS)
+                )
+            )
+        )
+        assertEquals(
+            setOf(sunDinner.id),
+            MealPlanShoppingConsolidator.findIntraBatchOverusedSlotIds(
+                batch = listOf(satLunch, sunDinner),
+                generatedMeals = mealsReusingSalmon,
+                availablePantry = pantry,
+                today = today
+            )
+        )
+
+        // Valid split of 500g chicken + reusable spice produces no conflict
+        val validSplitMeals = mapOf(
+            satLunch.id to PlannedMeal(
+                title = "Chicken Wrap",
+                ingredients = listOf(
+                    PlannedIngredient(name = "Hähnchenbrust", amount = 250.0, unit = "g"),
+                    PlannedIngredient(name = "Currypaste", amount = 1.0, unit = "tbsp", category = PantryCategory.SPICES_CONDIMENTS)
+                )
+            ),
+            sunDinner.id to PlannedMeal(
+                title = "Chicken Curry",
+                ingredients = listOf(
+                    PlannedIngredient(name = "Hähnchenbrust", amount = 250.0, unit = "g"),
+                    PlannedIngredient(name = "Currypaste", amount = 1.0, unit = "tbsp", category = PantryCategory.SPICES_CONDIMENTS)
+                )
+            )
+        )
+        assertTrue(
+            MealPlanShoppingConsolidator.findIntraBatchOverusedSlotIds(
+                batch = listOf(satLunch, sunDinner),
+                generatedMeals = validSplitMeals,
+                availablePantry = pantry,
+                today = today
+            ).isEmpty()
+        )
+
+        // FIXED_RECIPE and explicit userPrompt override skip conflict flagging
+        val fixedSun = sunDinner.copy(mode = MealSlotMode.FIXED_RECIPE)
+        assertTrue(
+            MealPlanShoppingConsolidator.findIntraBatchOverusedSlotIds(
+                batch = listOf(satLunch, fixedSun),
+                generatedMeals = mealsReusingSalmon,
+                availablePantry = pantry,
+                today = today
+            ).isEmpty()
+        )
+        val promptedSun = sunDinner.copy(userPrompt = "Unbedingt mit Lachsfilet")
+        assertTrue(
+            MealPlanShoppingConsolidator.findIntraBatchOverusedSlotIds(
+                batch = listOf(satLunch, promptedSun),
+                generatedMeals = mealsReusingSalmon,
+                availablePantry = pantry,
+                today = today
+            ).isEmpty()
+        )
+    }
 }

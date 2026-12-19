@@ -1,6 +1,7 @@
 package com.youramon.pantrymon.ai
 
 import com.youramon.pantrymon.data.MealPlanRepository
+import com.youramon.pantrymon.data.MealPlanShoppingConsolidator
 import com.youramon.pantrymon.data.PantryRepository
 import com.youramon.pantrymon.data.SavedRecipeRepository
 import com.youramon.pantrymon.data.SettingsStore
@@ -9,8 +10,10 @@ import com.youramon.pantrymon.integration.HealthConnectUiState
 import com.youramon.pantrymon.model.MealPlanSlot
 import com.youramon.pantrymon.model.MealSlotMode
 import com.youramon.pantrymon.model.NutritionProfile
+import com.youramon.pantrymon.model.PantryItem
 import com.youramon.pantrymon.model.PlannedMeal
 import com.youramon.pantrymon.model.SavedRecipe
+import kotlinx.coroutines.CancellationException
 import java.time.Clock
 import java.time.LocalDate
 import java.util.Locale
@@ -65,25 +68,79 @@ class MealPlanAiService(
 
         val activityNote = activityNote(profile, hcState)
         val recentDishes = recentDishesFor(prefs, today)
+        val earlierUpcomingReserved = earlierUpcomingReservedSlots(weekStart, today)
 
         // Several small requests instead of one for up to 28 meals: no single reply gets long enough to
         // time out or be cut off, and whatever is done stays saved if a later request fails.
         val finished = mutableListOf<MealPlanSlot>()
         for (batch in targetsToGenerate.chunked(SLOTS_PER_REQUEST)) {
+            val reservedBeforeBatch = earlierUpcomingReserved + alreadyPlanned + finished
+            val projected = MealPlanShoppingConsolidator.projectRemainingPantry(
+                pantryItems = pantryItems,
+                plannedSlots = reservedBeforeBatch,
+                today = today
+            )
             val prompt = MealPlanParser.buildWeekPlanPrompt(
                 slotsToGenerate = batch,
                 alreadyPlannedSlots = alreadyPlanned + finished,
-                pantryItems = pantryItems,
+                pantryItems = projected.remainingItems,
                 targets = targets,
                 preferences = prefs,
                 allergens = profile.allergens,
                 today = today,
                 todayActivityNote = activityNote.takeIf { batch.any { it.dateIso == today.toString() } },
                 languageGerman = isGerman,
-                recentDishes = recentDishes
+                recentDishes = recentDishes,
+                depletedPantryNames = projected.depletedItemNames,
+                reservedPantryUsage = projected.reservedUsageByItemId
             )
             try {
-                val meals = requestMeals(prompt, batch)
+                var meals = requestMeals(prompt, batch)
+                val conflictingIds = MealPlanShoppingConsolidator.findIntraBatchOverusedSlotIds(
+                    batch = batch,
+                    generatedMeals = meals,
+                    availablePantry = projected.remainingItems,
+                    depletedBeforeBatch = projected.depletedItemNames
+                        .map(PantryItem::normalizeIngredientName)
+                        .toSet(),
+                    pantryOnlyMode = prefs.pantryOnlyMode,
+                    today = today
+                )
+                if (conflictingIds.isNotEmpty()) {
+                    val keptBatchSlots = batch.filter { it.id !in conflictingIds }.mapNotNull { req ->
+                        meals[req.id]?.let { m -> req.copy(meal = m, cooked = false) }
+                    }
+                    val conflictSlots = batch.filter { it.id in conflictingIds }
+                    val repairProjected = MealPlanShoppingConsolidator.projectRemainingPantry(
+                        pantryItems = pantryItems,
+                        plannedSlots = reservedBeforeBatch + keptBatchSlots,
+                        today = today
+                    )
+                    val repairPrompt = MealPlanParser.buildWeekPlanPrompt(
+                        slotsToGenerate = conflictSlots,
+                        alreadyPlannedSlots = alreadyPlanned + finished + keptBatchSlots,
+                        pantryItems = repairProjected.remainingItems,
+                        targets = targets,
+                        preferences = prefs,
+                        allergens = profile.allergens,
+                        today = today,
+                        todayActivityNote = activityNote.takeIf { conflictSlots.any { it.dateIso == today.toString() } },
+                        languageGerman = isGerman,
+                        recentDishes = recentDishes,
+                        depletedPantryNames = repairProjected.depletedItemNames,
+                        reservedPantryUsage = repairProjected.reservedUsageByItemId
+                    )
+                    val repaired = try {
+                        requestMeals(repairPrompt, conflictSlots)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: AiError) {
+                        emptyMap()
+                    }
+                    if (repaired.isNotEmpty()) {
+                        meals = meals + repaired
+                    }
+                }
                 // The user may have edited the week while the AI was busy: only fill slots that still want a meal.
                 val current = mealPlanRepository.getWeek(weekStart).associateBy { it.id }
                 val updated = batch.mapNotNull { requested ->
@@ -102,6 +159,19 @@ class MealPlanAiService(
             }
         }
         return WeekPlanResult(finished.size, targetsToGenerate.size)
+    }
+
+    private suspend fun earlierUpcomingReservedSlots(weekStart: LocalDate, today: LocalDate): List<MealPlanSlot> {
+        if (!weekStart.isAfter(today)) return emptyList()
+        val todayIso = today.toString()
+        val weekStartIso = weekStart.toString()
+        return mealPlanRepository.snapshot().filter {
+            !it.cooked &&
+                it.mode != MealSlotMode.LEFTOVER &&
+                it.meal != null &&
+                it.dateIso >= todayIso &&
+                it.dateIso < weekStartIso
+        }
     }
 
     /** Only fetched when the variety preference is on, so nothing extra is sent (or computed) otherwise. */
@@ -160,20 +230,30 @@ class MealPlanAiService(
         )
         val today = LocalDate.now(clock)
         val isGerman = Locale.getDefault().language.equals("de", ignoreCase = true)
+        val otherWeekReserved = weekSlots.filter {
+            it.id != slot.id && !it.cooked && it.mode != MealSlotMode.LEFTOVER && it.meal != null
+        }
+        val projected = MealPlanShoppingConsolidator.projectRemainingPantry(
+            pantryItems = pantryItems,
+            plannedSlots = earlierUpcomingReservedSlots(weekStart, today) + otherWeekReserved,
+            today = today
+        )
 
         val prompt = MealPlanParser.buildSingleSlotRerollPrompt(
             targetSlot = slot,
             extraHint = extraHint,
             sameDayOtherSlots = sameDayOthers,
             weekMealTitles = weekTitles,
-            pantryItems = pantryItems,
+            pantryItems = projected.remainingItems,
             targets = targets,
             preferences = prefs,
             allergens = profile.allergens,
             today = today,
             todayActivityNote = activityNote(profile, hcState).takeIf { slot.dateIso == today.toString() },
             languageGerman = isGerman,
-            recentDishes = recentDishesFor(prefs, today)
+            recentDishes = recentDishesFor(prefs, today),
+            depletedPantryNames = projected.depletedItemNames,
+            reservedPantryUsage = projected.reservedUsageByItemId
         )
 
         val nextMeal = requestMeals(prompt, listOf(slot)).getValue(slot.id)
