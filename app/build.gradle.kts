@@ -16,8 +16,8 @@ android {
         applicationId = "com.youramon.pantrymon"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.2.8"
+        versionCode = 9
+        versionName = "0.2.9"
 
         manifestPlaceholders["launcherAppName"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
