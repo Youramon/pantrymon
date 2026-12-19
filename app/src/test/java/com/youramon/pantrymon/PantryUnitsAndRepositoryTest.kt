@@ -146,4 +146,92 @@ class PantryUnitsAndRepositoryTest {
         )
         assertTrue(PantryItem(name = "Skyr", quantity = 500.0, unit = "g").formattedQuantity() == "500 g")
     }
+
+    @Test
+    fun pieceWeightEstimatorHandlesConversionsPriorityAndSafety() {
+        val carrotEst = com.youramon.pantrymon.model.PantryUnitEstimator.subtractQuantityWithEstimate(
+            itemName = "Karotten",
+            currentQty = 12.0,
+            currentUnit = "pcs",
+            usedQty = 200.0,
+            usedUnit = "g"
+        )
+        assertEquals(2.0, carrotEst!!.convertedUsedQty, 0.001)
+        assertEquals("pcs", carrotEst.convertedUsedUnit)
+        assertEquals(PantryUnits.SubtractionResult.Remaining(10.0, "pcs"), carrotEst.result)
+
+        val eggEst = com.youramon.pantrymon.model.PantryUnitEstimator.subtractQuantityWithEstimate(
+            itemName = "Eier",
+            currentQty = 500.0,
+            currentUnit = "g",
+            usedQty = 3.0,
+            usedUnit = "pcs"
+        )
+        assertEquals(180.0, eggEst!!.convertedUsedQty, 0.001)
+        assertEquals("g", eggEst.convertedUsedUnit)
+        assertEquals(PantryUnits.SubtractionResult.Remaining(320.0, "g"), eggEst.result)
+
+        assertEquals(15.0, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Cherrytomaten")!!, 0.001)
+        assertEquals(120.0, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Tomaten")!!, 0.001)
+        assertEquals(250.0, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Süßkartoffeln")!!, 0.001)
+        assertEquals(150.0, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Kartoffeln")!!, 0.001)
+
+        // Safety: processed/liquids excluded, valid items containing "ol"/"mus" NOT excluded, ambiguous garlic excluded
+        assertEquals(400.0, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Brokkoli")!!, 0.001)
+        assertEquals(250.0, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Kohlrabi")!!, 0.001)
+        assertEquals(25.0, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Mushrooms")!!, 0.001)
+        assertEquals(5.0, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Knoblauchzehen")!!, 0.001)
+        assertEquals(220.0, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Lauch")!!, 0.001)
+        assertEquals(null, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Knoblauch"))
+        assertEquals(null, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Schnittlauch"))
+        assertEquals(null, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Bärlauch"))
+        assertEquals(null, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Pineapple"))
+        assertEquals(null, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Granatapfel"))
+        assertEquals(null, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Reis"))
+        assertEquals(null, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Fleisch"))
+        assertEquals(null, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Tomatensauce"))
+        assertEquals(null, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Apfelsaft"))
+        assertEquals(null, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Apfelmus"))
+        assertEquals(null, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Olivenöl"))
+        assertEquals(60.0, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Freilandeier")!!, 0.001)
+        assertEquals(90.0, com.youramon.pantrymon.model.PantryUnitEstimator.gramsPerPiece("Biokarotten")!!, 0.001)
+    }
+
+    @Test
+    fun deductIngredientsDetailedTracksEstimatesAndMismatchesAndManualDeductions() = runTest {
+        val repo = PantryRepository(InMemoryPantryDataSource(), fixedClock)
+        val carrots = PantryItem(name = "Karotten", quantity = 12.0, unit = "pcs", category = PantryCategory.PRODUCE)
+        val tofu = PantryItem(name = "Tofu", quantity = 2.0, unit = "pack", category = PantryCategory.PROTEIN)
+        val salt = PantryItem(name = "Salz", quantity = 500.0, unit = "g", category = PantryCategory.SPICES_CONDIMENTS)
+        repo.addItem(carrots)
+        repo.addItem(tofu)
+        repo.addItem(salt)
+
+        val usages = listOf(
+            ChefIngredientUsage(name = "Karotten", amount = 200.0, unit = "g"),
+            ChefIngredientUsage(name = "Tofu", amount = 200.0, unit = "g"),
+            ChefIngredientUsage(name = "Salz", amount = 1.0, unit = "tsp")
+        )
+
+        // With estimation disabled, Karotten is skipped with a suggested deduction of 2.0 pcs
+        val disabledResult = repo.deductIngredientsDetailed(usages, estimatePieceWeights = false)
+        assertEquals(0, disabledResult.modifiedCount)
+        assertEquals(2, disabledResult.skippedUnitMismatches.size)
+        val skippedCarrot = disabledResult.skippedUnitMismatches.single { it.pantryItemName == "Karotten" }
+        assertEquals(2.0, skippedCarrot.suggestedDeductQty!!, 0.001)
+        assertTrue(disabledResult.skippedUnitMismatches.none { it.pantryItemName == "Salz" })
+
+        // With estimation enabled, Karotten deducts 12 -> 10 pcs and Tofu stays in skippedUnitMismatches
+        val enabledResult = repo.deductIngredientsDetailed(usages, estimatePieceWeights = true)
+        assertEquals(1, enabledResult.modifiedCount)
+        assertEquals(1, enabledResult.estimatedConversions.size)
+        assertEquals(listOf("Tofu"), enabledResult.skippedUnitMismatches.map { it.pantryItemName })
+        assertEquals(10.0, repo.snapshot().single { it.id == carrots.id }.quantity!!, 0.001)
+
+        // Manual deduction subtracts remaining carrots and deletes tofu when depleted
+        val manualModified = repo.applyManualDeductions(mapOf(carrots.id to 2.0, tofu.id to 2.0))
+        assertEquals(2, manualModified)
+        assertEquals(8.0, repo.snapshot().single { it.id == carrots.id }.quantity!!, 0.001)
+        assertTrue(repo.snapshot().none { it.id == tofu.id })
+    }
 }

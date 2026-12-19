@@ -62,7 +62,7 @@ object MealPlanParser {
             appendLine("- Do NOT include cooking steps or an instructions field (steps are fetched lazily later when cooking).")
             appendLine("- Treat quantities in Available Pantry Inventory as a FINITE remaining stock budget (already minus earlier planned meals). Remember each slot consumes ingredient_amount × servings.")
             appendLine("- Prioritize soonest-expiring pantry items on the EARLIEST target slots first. Once earlier slot(s) use up a pantry item's available quantity, treat its remaining pantry stock as 0 and do NOT reuse it in later slots as an available/expiring pantry ingredient. Only split an item across multiple slots if its remaining quantity is genuinely large enough for all of them.")
-            appendLine("- When using a pantry item, prefer the same unit listed in Available Pantry Inventory (e.g. g, ml, pcs, cans, pack) so remaining quantities track accurately.")
+            appendLine("- When using a pantry item, use the EXACT unit listed in Available Pantry Inventory (e.g. \"pcs\", \"cans\", \"pack\", \"g\", \"ml\") in \"amount\"+\"unit\"; if using \"pcs\", you may also add \"grams\" (e.g. {\"name\":\"Karotten\",\"amount\":2,\"unit\":\"pcs\",\"grams\":180}).")
             appendLine("- Avoid duplicate dishes across the week unless explicitly requested.")
             appendLine()
             appendDailyTargetsAndPrefs(this, targets, preferences, allergens, recentDishes)
@@ -147,6 +147,7 @@ object MealPlanParser {
             appendLine("Language: Write title, summary, and ingredient names in $langName.")
             appendLine("IMPORTANT: Omit step-by-step cooking instructions (compact Variante 1 format). All amounts & macros MUST be per 1 serving.")
             appendLine("- Available Pantry Inventory below ALREADY excludes quantities reserved by other planned meals — do NOT assume depleted items are still left in the pantry.")
+            appendLine("- Match each pantry item's unit from Available Pantry Inventory (e.g. amount+unit in \"pcs\" with optional \"grams\") so stock tracks accurately.")
             appendLine()
             appendDailyTargetsAndPrefs(this, targets, preferences, allergens, recentDishes)
             todayActivityNote?.let {
@@ -343,9 +344,16 @@ object MealPlanParser {
         return arr.mapNotNull { entry ->
             val obj = entry as? JsonObject ?: return@mapNotNull null
             val name = readString(obj["name"])?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val amount = (readNumber(obj["amount"]) ?: readNumber(obj["quantity"]))?.takeIf { it > 0.0 }
-            val unit = PantryUnits.normalize(readString(obj["unit"]))
-            val grams = readNumber(obj["grams"])?.takeIf { it > 0.0 }
+            val rawAmount = (readNumber(obj["amount"]) ?: readNumber(obj["quantity"]))?.takeIf { it > 0.0 }
+            val rawUnit = PantryUnits.normalize(readString(obj["unit"]))
+            val rawGrams = readNumber(obj["grams"])?.takeIf { it > 0.0 }
+            val altPieces = (readNumber(obj["pieces"]) ?: readNumber(obj["pcs"]))?.takeIf { it > 0.0 }
+            val (amount, unit, grams) = if (altPieces != null && rawUnit in setOf("g", "kg")) {
+                val massGrams = rawGrams ?: if (rawUnit == "kg") rawAmount?.times(1_000.0) else rawAmount
+                Triple(altPieces, "pcs", massGrams)
+            } else {
+                Triple(rawAmount, rawUnit, rawGrams)
+            }
             val category = PantryCategory.fromWire(readString(obj["category"]))
             val targetLoc = PantryLocation.fromWire(
                 readString(obj["target_location"]) ?: readString(obj["location"])

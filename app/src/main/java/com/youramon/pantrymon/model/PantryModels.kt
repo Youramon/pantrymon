@@ -369,3 +369,24 @@ object PantryUnits {
 
     private const val EPSILON = 1e-6
 }
+
+data class UnmatchedPantryDeduction(
+    val pantryItemId: UUID,
+    val pantryItemName: String,
+    val currentQuantity: Double?,
+    val currentUnit: String?,
+    val recipeIngredientName: String,
+    val recipeAmount: Double?,
+    val recipeUnit: String?,
+    val recipeGrams: Double?,
+    val suggestedDeductQty: Double? = null
+)
+
+data class PantryDeductionResult(
+    val modifiedCount: Int,
+    val estimatedConversions: List<String> = emptyList(),
+    val skippedUnitMismatches: List<UnmatchedPantryDeduction> = emptyList()
+) {
+    val anyModified: Boolean get() = modifiedCount > 0
+}
+

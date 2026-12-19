@@ -498,4 +498,15 @@
     <string name="cooking_pantry_limit_title">Limit pantry items sent to AI</string>
     <string name="cooking_pantry_limit_subtitle">Off sends all pantry items. On sends only the soonest-expiring items to save input tokens and cost.</string>
     <string name="cooking_pantry_limit_count_label">Max items (soonest expiring first): %1$d</string>
+    <string name="cooking_estimate_piece_weights_title">Estimate piece weights (pcs ↔ g)</string>
+    <string name="cooking_estimate_piece_weights_subtitle">Automatically converts common foods like carrots, eggs, or onions between pieces and grams. Unknown units still prompt after cooking.</string>
+    <string name="pantry_mismatch_dialog_title">Deduct from pantry manually</string>
+    <string name="pantry_mismatch_dialog_subtitle">Units did not match for these pantry items. Choose how much to deduct:</string>
+    <string name="pantry_mismatch_item_meta">Recipe: %1$s · Pantry: %2$s</string>
+    <string name="pantry_mismatch_skip_item">Skip</string>
+    <string name="pantry_mismatch_all_btn">All</string>
+    <string name="pantry_mismatch_confirm">Deduct</string>
+    <string name="pantry_mismatch_dismiss">Skip</string>
+    <string name="pantry_deduct_estimated_snackbar">Pantry updated (estimated: %1$s)</string>
+    <string name="recipes_cooked_deducted_estimated">Enjoy your meal! Deducted from pantry (estimated: %1$s).</string>
 </resources>

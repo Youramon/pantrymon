@@ -226,6 +226,7 @@ class AppUiTest {
         rule.onAllNodesWithText("Einstellungen").onFirst().performClick()
         rule.onNodeWithText("Meine Rezepte").performClick()
         waitForText("Noch nicht gekocht")
+        rule.waitForIdle()
         screenshot("recipes")
         rule.onNodeWithText("Curry-Reis").performClick()
         waitForText("Portionen: 2")
@@ -383,6 +384,9 @@ class AppUiTest {
         rule.onNodeWithText("30").performClick()
         rule.onNodeWithTag("pantryLimitValue").assertTextContains("30")
 
+        list.performScrollToNode(hasTestTag("estimatePieceWeightsSwitch"))
+        rule.onNodeWithTag("estimatePieceWeightsSwitch").performClick()
+
         list.performScrollToNode(hasText("Speichern"))
         rule.onNodeWithText("Speichern").performClick()
         waitForText("Küchenausstattung")
@@ -390,7 +394,7 @@ class AppUiTest {
         rule.waitUntil(10_000) {
             rule.waitForIdle()
             val prefs = runBlocking { container.settingsStore.currentCookingPreferences() }
-            prefs.pantryOnlyMode && prefs.maxPantryItemsForAi == 30
+            prefs.pantryOnlyMode && prefs.maxPantryItemsForAi == 30 && !prefs.estimatePieceWeights
         }
     }
 
@@ -677,5 +681,57 @@ class AppUiTest {
             rule.onAllNodesWithTag("chefAttachedContext").fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Kontext: Karotten-Linsen-Suppe").assertIsDisplayed()
+    }
+
+    @Test fun cookingWithUnitMismatchPromptsManualDeduction() {
+        val tofuId = runBlocking {
+            val tofu = com.youramon.pantrymon.model.PantryItem(
+                name = "Tofu",
+                quantity = 2.0,
+                unit = "pack",
+                location = com.youramon.pantrymon.model.PantryLocation.FRIDGE,
+                category = com.youramon.pantrymon.model.PantryCategory.PROTEIN
+            )
+            container.pantryRepository.addItem(tofu)
+            container.savedRecipeRepository.save(
+                com.youramon.pantrymon.model.SavedRecipe(
+                    title = "Tofu-Pfanne",
+                    calories = 420,
+                    protein = 28.0,
+                    carbs = 20.0,
+                    fat = 22.0,
+                    servings = 1.0,
+                    ingredients = listOf(
+                        com.youramon.pantrymon.model.PlannedIngredient(
+                            name = "Tofu",
+                            amount = 200.0,
+                            unit = "g"
+                        )
+                    ),
+                    instructions = listOf("Tofu anbraten.")
+                )
+            )
+            tofu.id
+        }
+
+        rule.onAllNodesWithText("Einstellungen").onFirst().performClick()
+        rule.onNodeWithText("Meine Rezepte").performClick()
+        waitForText("Tofu-Pfanne")
+        rule.waitForIdle()
+        rule.onNodeWithText("Tofu-Pfanne").performClick()
+        waitForText("Portionen: 1")
+        rule.onNodeWithText("Jetzt kochen").performScrollTo().performClick()
+
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithTag("pantryMismatchDialog").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Tofu").assertIsDisplayed()
+        rule.onNodeWithText("Rezept: 200 g · Vorrat: 2 pack").assertIsDisplayed()
+        rule.onNodeWithTag("pantryMismatchConfirm").performClick()
+
+        rule.waitUntil(10_000) {
+            val remaining = runBlocking { container.pantryRepository.snapshot() }
+            remaining.singleOrNull { it.id == tofuId }?.quantity == 1.0
+        }
     }
 }

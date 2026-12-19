@@ -78,7 +78,8 @@ class MealPlanAiService(
             val projected = MealPlanShoppingConsolidator.projectRemainingPantry(
                 pantryItems = pantryItems,
                 plannedSlots = reservedBeforeBatch,
-                today = today
+                today = today,
+                estimatePieceWeights = prefs.estimatePieceWeights
             )
             val prompt = MealPlanParser.buildWeekPlanPrompt(
                 slotsToGenerate = batch,
@@ -104,7 +105,8 @@ class MealPlanAiService(
                         .map(PantryItem::normalizeIngredientName)
                         .toSet(),
                     pantryOnlyMode = prefs.pantryOnlyMode,
-                    today = today
+                    today = today,
+                    estimatePieceWeights = prefs.estimatePieceWeights
                 )
                 if (conflictingIds.isNotEmpty()) {
                     val keptBatchSlots = batch.filter { it.id !in conflictingIds }.mapNotNull { req ->
@@ -114,7 +116,8 @@ class MealPlanAiService(
                     val repairProjected = MealPlanShoppingConsolidator.projectRemainingPantry(
                         pantryItems = pantryItems,
                         plannedSlots = reservedBeforeBatch + keptBatchSlots,
-                        today = today
+                        today = today,
+                        estimatePieceWeights = prefs.estimatePieceWeights
                     )
                     val repairPrompt = MealPlanParser.buildWeekPlanPrompt(
                         slotsToGenerate = conflictSlots,
@@ -236,7 +239,8 @@ class MealPlanAiService(
         val projected = MealPlanShoppingConsolidator.projectRemainingPantry(
             pantryItems = pantryItems,
             plannedSlots = earlierUpcomingReservedSlots(weekStart, today) + otherWeekReserved,
-            today = today
+            today = today,
+            estimatePieceWeights = prefs.estimatePieceWeights
         )
 
         val prompt = MealPlanParser.buildSingleSlotRerollPrompt(

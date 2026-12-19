@@ -498,4 +498,15 @@
     <string name="cooking_pantry_limit_title">Zutaten-Limit für KI-Anfragen</string>
     <string name="cooking_pantry_limit_subtitle">Aus sendet alle Vorratszutaten. An sendet nur die am ehesten ablaufenden Zutaten, um Tokens &amp; Kosten zu sparen.</string>
     <string name="cooking_pantry_limit_count_label">Max. Zutaten (bald ablaufende zuerst): %1$d</string>
+    <string name="cooking_estimate_piece_weights_title">Stückgewichte schätzen (Stück ↔ g)</string>
+    <string name="cooking_estimate_piece_weights_subtitle">Rechnet häufige Zutaten wie Karotten, Eier oder Zwiebeln automatisch zwischen Stück und Gramm um. Unbekannte Einheiten werden weiterhin nach dem Kochen abgefragt.</string>
+    <string name="pantry_mismatch_dialog_title">Vorrat manuell abziehen</string>
+    <string name="pantry_mismatch_dialog_subtitle">Für folgende Zutaten passten Rezept- und Vorratseinheit nicht zusammen. Wähle, wie viel abgezogen werden soll:</string>
+    <string name="pantry_mismatch_item_meta">Rezept: %1$s · Vorrat: %2$s</string>
+    <string name="pantry_mismatch_skip_item">Überspringen</string>
+    <string name="pantry_mismatch_all_btn">Alles</string>
+    <string name="pantry_mismatch_confirm">Abziehen</string>
+    <string name="pantry_mismatch_dismiss">Überspringen</string>
+    <string name="pantry_deduct_estimated_snackbar">Vorrat aktualisiert (geschätzt: %1$s)</string>
+    <string name="recipes_cooked_deducted_estimated">Guten Appetit! Vom Vorrat abgezogen (geschätzt: %1$s).</string>
 </resources>

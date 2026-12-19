@@ -198,7 +198,7 @@ fun PantrymonAppShell(container: AppContainer) {
                 composable(Routes.RECIPES) {
                     RecipesScreen(
                         container = container,
-                        onOpenRecipe = { id -> navController.navigate(Routes.recipe(id)) },
+                        onOpenRecipe = { id -> navController.navigate(Routes.recipe(id)) { launchSingleTop = true } },
                         onBack = { navController.popBackStack() }
                     )
                 }

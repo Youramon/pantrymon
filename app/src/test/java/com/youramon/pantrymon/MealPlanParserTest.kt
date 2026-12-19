@@ -193,4 +193,52 @@ class MealPlanParserTest {
         assertTrue(rerollPrompt.contains("## Already Depleted by Earlier Planned Meals"))
         assertTrue(rerollPrompt.contains("Lachsfilet"))
     }
+
+    @Test
+    fun `parser converts optional pieces field and formats dual unit display while prompts mention unit matching`() {
+        val raw = """
+            {"meals":[{"slot_id":"s1","title":"Karottensuppe","calories":320,"protein_g":10,"carbs_g":40,"fat_g":12,
+              "ingredients":[{"name":"Karotten","amount":200,"unit":"g","pieces":2,"category":"produce","target_location":"fridge"}]}]}
+        """.trimIndent()
+        val parsed = MealPlanParser.parsePlannedMeals(raw).getValue("s1")
+        val ing = parsed.ingredients.single()
+        assertEquals(2.0, ing.amount ?: 0.0, 0.001)
+        assertEquals("pcs", ing.unit)
+        assertEquals(200.0, ing.grams ?: 0.0, 0.001)
+        assertEquals("Karotten (2 pcs · ~200 g)", ing.formattedSummary(1.0))
+
+        val chefUsage = com.youramon.pantrymon.model.ChefIngredientUsage(
+            name = "Karotten", amount = 2.0, unit = "pcs", grams = 180.0
+        )
+        assertEquals("Karotten (2 pcs · ~180 g)", chefUsage.formattedSummary())
+
+        val slot = MealPlanSlot(id = "s1", dateIso = "2026-12-19", slotType = MealSlotType.DINNER)
+        val targets = com.youramon.pantrymon.model.NutritionProfile().computeTargets()
+        val weekPrompt = MealPlanParser.buildWeekPlanPrompt(
+            slotsToGenerate = listOf(slot),
+            alreadyPlannedSlots = emptyList(),
+            pantryItems = emptyList(),
+            targets = targets,
+            preferences = com.youramon.pantrymon.model.CookingPreferences(),
+            allergens = emptyList(),
+            today = java.time.LocalDate.of(2026, 12, 19)
+        )
+        assertTrue(weekPrompt.contains("use the EXACT unit listed in Available Pantry Inventory"))
+
+        val rerollPrompt = MealPlanParser.buildSingleSlotRerollPrompt(
+            targetSlot = slot,
+            extraHint = null,
+            sameDayOtherSlots = emptyList(),
+            weekMealTitles = emptyList(),
+            pantryItems = emptyList(),
+            targets = targets,
+            preferences = com.youramon.pantrymon.model.CookingPreferences(),
+            allergens = emptyList(),
+            today = java.time.LocalDate.of(2026, 12, 19)
+        )
+        assertTrue(rerollPrompt.contains("Match each pantry item's unit from Available Pantry Inventory"))
+
+        val proposeTool = com.youramon.pantrymon.ai.ChefTools.TOOL_DEFINITIONS.single { it.name == "propose_meal_recipe" }
+        assertTrue(proposeTool.parametersSchema.toString().contains("Match each item's unit from get_pantry_inventory"))
+    }
 }

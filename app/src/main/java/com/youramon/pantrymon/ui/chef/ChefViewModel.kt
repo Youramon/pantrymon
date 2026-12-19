@@ -25,6 +25,7 @@ import com.youramon.pantrymon.model.PantryItem
 import com.youramon.pantrymon.model.ProposalStatus
 import com.youramon.pantrymon.model.SavedRecipe
 import com.youramon.pantrymon.model.ShoppingItem
+import com.youramon.pantrymon.model.UnmatchedPantryDeduction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ensureActive
@@ -51,7 +52,8 @@ data class ChefUiState(
     val sending: Boolean = false,
     val snackbarMessage: String? = null,
     val savedRecipes: List<SavedRecipe> = emptyList(),
-    val plannedContexts: List<com.youramon.pantrymon.model.ChefRecipeContext> = emptyList()
+    val plannedContexts: List<com.youramon.pantrymon.model.ChefRecipeContext> = emptyList(),
+    val pendingManualDeductions: List<UnmatchedPantryDeduction> = emptyList()
 ) {
     fun savedVersionOf(proposal: ChefMealProposal): SavedRecipe? =
         savedRecipes.firstOrNull { it.title.trim().equals(proposal.name.trim(), ignoreCase = true) }
@@ -60,6 +62,7 @@ data class ChefUiState(
 class ChefViewModel(private val container: AppContainer) : ViewModel() {
     private val sendingState = MutableStateFlow(false)
     private val snackbarState = MutableStateFlow<String?>(null)
+    private val pendingManualDeductionsState = MutableStateFlow<List<UnmatchedPantryDeduction>>(emptyList())
 
     /** Last resort: show the error instead of taking the whole app down. */
     private val errorHandler = CoroutineExceptionHandler { _, error ->
@@ -87,7 +90,8 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
         sendingState,
         snackbarState,
         container.savedRecipeRepository.recipes,
-        upcomingPlanSlots
+        upcomingPlanSlots,
+        pendingManualDeductionsState
     ) { arr ->
         @Suppress("UNCHECKED_CAST")
         val messages = arr[0] as List<ChefMessage>
@@ -104,6 +108,8 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
         val saved = arr[8] as List<SavedRecipe>
         @Suppress("UNCHECKED_CAST")
         val planSlots = arr[9] as List<com.youramon.pantrymon.model.MealPlanSlot>
+        @Suppress("UNCHECKED_CAST")
+        val pendingDeductions = arr[10] as List<UnmatchedPantryDeduction>
 
         val slotsById = planSlots.associateBy { it.id }
         val plannedContexts = planSlots
@@ -141,7 +147,8 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
             sending = sending,
             snackbarMessage = snackbar,
             savedRecipes = saved,
-            plannedContexts = plannedContexts
+            plannedContexts = plannedContexts,
+            pendingManualDeductions = pendingDeductions
         )
     }.stateIn(
         scope = viewModelScope,
@@ -214,10 +221,18 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
         deductPantry: Boolean
     ) {
         viewModelScope.launch(errorHandler) {
-            val deducted = if (deductPantry && proposal.pantryIngredients.isNotEmpty()) {
-                container.pantryRepository.deductIngredients(proposal.pantryIngredients) > 0
+            val deductResult = if (deductPantry && proposal.pantryIngredients.isNotEmpty()) {
+                val estimate = container.settingsStore.currentCookingPreferences().estimatePieceWeights
+                container.pantryRepository.deductIngredientsDetailed(
+                    usages = proposal.pantryIngredients,
+                    estimatePieceWeights = estimate
+                )
             } else {
-                false
+                com.youramon.pantrymon.model.PantryDeductionResult(0)
+            }
+            val deducted = deductResult.anyModified
+            if (deductResult.skippedUnitMismatches.isNotEmpty()) {
+                pendingManualDeductionsState.value = deductResult.skippedUnitMismatches
             }
             if (proposal.status != ProposalStatus.APPLIED) {
                 container.savedRecipeRepository.recordCooked(proposal.name)
@@ -231,6 +246,11 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
                     FudAiHandoff.formatDetailedRecipeText(proposal, german = isGerman)
                 )
                 snackbarState.value = context.getString(R.string.chef_fudai_not_installed_copied)
+            } else if (deductResult.estimatedConversions.isNotEmpty()) {
+                snackbarState.value = context.getString(
+                    R.string.pantry_deduct_estimated_snackbar,
+                    deductResult.estimatedConversions.joinToString(", ")
+                )
             } else if (deducted) {
                 snackbarState.value = context.getString(R.string.chef_cooked_deducted_sent)
             }
@@ -242,6 +262,24 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
                 sentToFudAi = launched || proposal.sentToFudAi
             )
         }
+    }
+
+    fun applyManualDeductions(selections: Map<UUID, Double>) {
+        pendingManualDeductionsState.value = emptyList()
+        if (selections.isEmpty()) return
+        viewModelScope.launch(errorHandler) {
+            val updated = container.pantryRepository.applyManualDeductions(selections)
+            if (updated > 0) {
+                snackbarState.value = container.localizedContext.getString(
+                    R.string.chef_pantry_removed_snackbar,
+                    updated
+                )
+            }
+        }
+    }
+
+    fun dismissManualDeductions() {
+        pendingManualDeductionsState.value = emptyList()
     }
 
     fun copyRecipeText(context: Context, proposal: ChefMealProposal) {

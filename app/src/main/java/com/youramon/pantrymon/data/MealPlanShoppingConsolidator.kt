@@ -6,6 +6,7 @@ import com.youramon.pantrymon.model.MealSlotMode
 import com.youramon.pantrymon.model.PantryCategory
 import com.youramon.pantrymon.model.PantryItem
 import com.youramon.pantrymon.model.PantryLocation
+import com.youramon.pantrymon.model.PantryUnitEstimator
 import com.youramon.pantrymon.model.PantryUnits
 import com.youramon.pantrymon.model.PlannedMeal
 import java.time.LocalDate
@@ -16,6 +17,7 @@ object MealPlanShoppingConsolidator {
 
     private data class MutablePantryStock(
         val id: String,
+        val name: String,
         val normalizedName: String,
         var quantity: Double?,
         var unit: String?
@@ -35,7 +37,8 @@ object MealPlanShoppingConsolidator {
     fun consolidate(
         slots: List<MealPlanSlot>,
         pantryItems: List<PantryItem>,
-        dayLabelFormatter: (String) -> String = { it }
+        dayLabelFormatter: (String) -> String = { it },
+        estimatePieceWeights: Boolean = false
     ): List<ConsolidatedShoppingEntry> {
         val activeSlots = slots
             .filter { !it.cooked && it.mode != MealSlotMode.LEFTOVER && it.meal != null }
@@ -111,6 +114,7 @@ object MealPlanShoppingConsolidator {
         val stock = pantryItems.map { item ->
             MutablePantryStock(
                 id = item.id.toString(),
+                name = item.name,
                 normalizedName = item.normalizedName(),
                 quantity = item.quantity?.takeIf { it.isFinite() && it > 0.0 },
                 unit = PantryUnits.normalize(item.unit)
@@ -118,7 +122,7 @@ object MealPlanShoppingConsolidator {
         }.toMutableList()
 
         val entries = groups.values.map { acc ->
-            subtractPantryStock(acc, stock)
+            subtractPantryStock(acc, stock, estimatePieceWeights)
         }
 
         return entries.sortedWith(
@@ -130,7 +134,8 @@ object MealPlanShoppingConsolidator {
 
     private fun subtractPantryStock(
         acc: Accumulator,
-        stock: MutableList<MutablePantryStock>
+        stock: MutableList<MutablePantryStock>,
+        estimatePieceWeights: Boolean
     ): ConsolidatedShoppingEntry {
         val wantedNorm = PantryItem.normalizeIngredientName(acc.displayName)
         val matchingIndices = findMatchingStockIndices(wantedNorm, stock)
@@ -194,19 +199,25 @@ object MealPlanShoppingConsolidator {
             }
 
             // Can stock subtract from needed?
-            when (val subFromNeeded = PantryUnits.subtractQuantity(
+            when (val subFromNeeded = subtractWithOptionalEstimate(
+                pantryName = item.name,
+                ingredientName = acc.displayName,
                 currentQty = remainingNeededQty,
                 currentUnit = remainingNeededUnit,
                 usedQty = availQty,
-                usedUnit = item.unit
+                usedUnit = item.unit,
+                estimatePieceWeights = estimatePieceWeights
             )) {
                 PantryUnits.SubtractionResult.Depleted -> {
                     // Pantry item had >= needed amount. Deduct needed from pantry item.
-                    when (val remPantry = PantryUnits.subtractQuantity(
+                    when (val remPantry = subtractWithOptionalEstimate(
+                        pantryName = item.name,
+                        ingredientName = acc.displayName,
                         currentQty = availQty,
                         currentUnit = item.unit,
                         usedQty = remainingNeededQty,
-                        usedUnit = remainingNeededUnit
+                        usedUnit = remainingNeededUnit,
+                        estimatePieceWeights = estimatePieceWeights
                     )) {
                         is PantryUnits.SubtractionResult.Remaining -> {
                             item.quantity = remPantry.quantity
@@ -352,7 +363,8 @@ object MealPlanShoppingConsolidator {
     fun projectRemainingPantry(
         pantryItems: List<PantryItem>,
         plannedSlots: List<MealPlanSlot>,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        estimatePieceWeights: Boolean = false
     ): ProjectedPantryStock {
         val activeSlots = plannedSlots
             .filter { !it.cooked && it.mode != MealSlotMode.LEFTOVER && it.meal != null }
@@ -385,7 +397,15 @@ object MealPlanShoppingConsolidator {
                 val matchingIndices = findMatchingWorkingIndices(wantedNorm, working, includeDepleted = false)
                 if (matchingIndices.isEmpty()) continue
 
-                val outcome = applyDeduction(working, matchingIndices, primaryQty, primaryUnit, fallbackGrams)
+                val outcome = applyDeduction(
+                    working = working,
+                    matchingIndices = matchingIndices,
+                    ingredientName = cleanName,
+                    primaryQty = primaryQty,
+                    primaryUnit = primaryUnit,
+                    fallbackGrams = fallbackGrams,
+                    estimatePieceWeights = estimatePieceWeights
+                )
                 if (!outcome.deductedAny) {
                     val firstEntry = working[matchingIndices.first()]
                     if (firstEntry.original.category != PantryCategory.SPICES_CONDIMENTS) {
@@ -438,7 +458,8 @@ object MealPlanShoppingConsolidator {
         availablePantry: List<PantryItem>,
         depletedBeforeBatch: Set<String> = emptySet(),
         pantryOnlyMode: Boolean = false,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        estimatePieceWeights: Boolean = false
     ): Set<String> {
         val working = toWorkingEntries(availablePantry, today)
         val depletedBeforeNorm = depletedBeforeBatch
@@ -466,7 +487,8 @@ object MealPlanShoppingConsolidator {
                     depletedBeforeNorm = depletedBeforeNorm,
                     usedSingleContainerIds = usedSingleContainerIds,
                     pantryOnlyMode = pantryOnlyMode,
-                    today = today
+                    today = today,
+                    estimatePieceWeights = estimatePieceWeights
                 )
             ) {
                 conflictingSlotIds += slot.id
@@ -492,7 +514,15 @@ object MealPlanShoppingConsolidator {
                 val matchingIndices = findMatchingWorkingIndices(wantedNorm, working, includeDepleted = false)
                 if (matchingIndices.isEmpty()) continue
 
-                val outcome = applyDeduction(working, matchingIndices, primaryQty, primaryUnit, fallbackGrams)
+                val outcome = applyDeduction(
+                    working = working,
+                    matchingIndices = matchingIndices,
+                    ingredientName = cleanName,
+                    primaryQty = primaryQty,
+                    primaryUnit = primaryUnit,
+                    fallbackGrams = fallbackGrams,
+                    estimatePieceWeights = estimatePieceWeights
+                )
                 if (outcome.deductedAny) {
                     for (idx in outcome.depletedIndices) {
                         val entry = working[idx]
@@ -530,7 +560,8 @@ object MealPlanShoppingConsolidator {
         depletedBeforeNorm: Set<String>,
         usedSingleContainerIds: Set<UUID>,
         pantryOnlyMode: Boolean,
-        today: LocalDate
+        today: LocalDate,
+        estimatePieceWeights: Boolean
     ): Boolean {
         val sim = working.map { it.copy(unsubtractedUsages = it.unsubtractedUsages.toMutableList()) }
         for (rawIngredient in meal.ingredients) {
@@ -563,7 +594,15 @@ object MealPlanShoppingConsolidator {
             if (matchingIndices.isEmpty()) continue
 
             val matchingEntries = matchingIndices.map { sim[it] }
-            val outcome = applyDeduction(sim, matchingIndices, primaryQty, primaryUnit, fallbackGrams)
+            val outcome = applyDeduction(
+                working = sim,
+                matchingIndices = matchingIndices,
+                ingredientName = cleanName,
+                primaryQty = primaryQty,
+                primaryUnit = primaryUnit,
+                fallbackGrams = fallbackGrams,
+                estimatePieceWeights = estimatePieceWeights
+            )
 
             // 2. Simulating subtraction leaves remaining demand > 0
             if (outcome.deductedAny && outcome.remainingDemandQty > 1e-6) {
@@ -609,13 +648,29 @@ object MealPlanShoppingConsolidator {
     private fun applyDeduction(
         working: List<WorkingPantryEntry>,
         matchingIndices: List<Int>,
+        ingredientName: String,
         primaryQty: Double,
         primaryUnit: String?,
-        fallbackGrams: Double?
+        fallbackGrams: Double?,
+        estimatePieceWeights: Boolean
     ): DeductionOutcome {
-        val firstAttempt = tryApplyDeductionAttempt(working, matchingIndices, primaryQty, primaryUnit)
+        val firstAttempt = tryApplyDeductionAttempt(
+            working = working,
+            matchingIndices = matchingIndices,
+            ingredientName = ingredientName,
+            useQty = primaryQty,
+            useUnit = primaryUnit,
+            estimatePieceWeights = estimatePieceWeights
+        )
         if (!firstAttempt.deductedAny && fallbackGrams != null && primaryUnit != "g") {
-            return tryApplyDeductionAttempt(working, matchingIndices, fallbackGrams, "g")
+            return tryApplyDeductionAttempt(
+                working = working,
+                matchingIndices = matchingIndices,
+                ingredientName = ingredientName,
+                useQty = fallbackGrams,
+                useUnit = "g",
+                estimatePieceWeights = estimatePieceWeights
+            )
         }
         return firstAttempt
     }
@@ -623,8 +678,10 @@ object MealPlanShoppingConsolidator {
     private fun tryApplyDeductionAttempt(
         working: List<WorkingPantryEntry>,
         matchingIndices: List<Int>,
+        ingredientName: String,
         useQty: Double,
-        useUnit: String?
+        useUnit: String?,
+        estimatePieceWeights: Boolean
     ): DeductionOutcome {
         var remainingDemandQty = useQty
         var remainingDemandUnit = useUnit
@@ -639,7 +696,27 @@ object MealPlanShoppingConsolidator {
             val availQty = entry.quantity
             if (entry.depleted || availQty == null || availQty <= 0.0) continue
 
-            when (val sub = subtractCompat(availQty, entry.unit, remainingDemandQty, remainingDemandUnit)) {
+            val sub = subtractCompat(availQty, entry.unit, remainingDemandQty, remainingDemandUnit).let { exact ->
+                if (exact != PantryUnits.SubtractionResult.Incompatible || !estimatePieceWeights) {
+                    exact
+                } else {
+                    PantryUnitEstimator.subtractQuantityWithEstimate(
+                        itemName = entry.original.name,
+                        currentQty = availQty,
+                        currentUnit = entry.unit,
+                        usedQty = remainingDemandQty,
+                        usedUnit = remainingDemandUnit
+                    )?.result ?: PantryUnitEstimator.subtractQuantityWithEstimate(
+                        itemName = ingredientName,
+                        currentQty = availQty,
+                        currentUnit = entry.unit,
+                        usedQty = remainingDemandQty,
+                        usedUnit = remainingDemandUnit
+                    )?.result ?: exact
+                }
+            }
+
+            when (sub) {
                 is PantryUnits.SubtractionResult.Remaining -> {
                     val consumedQty = remainingDemandQty
                     val consumedUnit = remainingDemandUnit
@@ -661,7 +738,26 @@ object MealPlanShoppingConsolidator {
                     totalConsumedQty = merged?.first ?: availQty
                     totalConsumedUnit = merged?.second ?: availUnit
 
-                    when (val leftover = subtractCompat(remainingDemandQty, remainingDemandUnit, availQty, availUnit)) {
+                    val leftover = subtractCompat(remainingDemandQty, remainingDemandUnit, availQty, availUnit).let { exact ->
+                        if (exact != PantryUnits.SubtractionResult.Incompatible || !estimatePieceWeights) {
+                            exact
+                        } else {
+                            PantryUnitEstimator.subtractQuantityWithEstimate(
+                                itemName = entry.original.name,
+                                currentQty = remainingDemandQty,
+                                currentUnit = remainingDemandUnit,
+                                usedQty = availQty,
+                                usedUnit = availUnit
+                            )?.result ?: PantryUnitEstimator.subtractQuantityWithEstimate(
+                                itemName = ingredientName,
+                                currentQty = remainingDemandQty,
+                                currentUnit = remainingDemandUnit,
+                                usedQty = availQty,
+                                usedUnit = availUnit
+                            )?.result ?: exact
+                        }
+                    }
+                    when (leftover) {
                         is PantryUnits.SubtractionResult.Remaining -> {
                             remainingDemandQty = leftover.quantity
                             remainingDemandUnit = leftover.unit
@@ -683,6 +779,39 @@ object MealPlanShoppingConsolidator {
             totalConsumedUnit = totalConsumedUnit,
             depletedIndices = depletedIndices
         )
+    }
+
+    private fun subtractWithOptionalEstimate(
+        pantryName: String,
+        ingredientName: String,
+        currentQty: Double,
+        currentUnit: String?,
+        usedQty: Double,
+        usedUnit: String?,
+        estimatePieceWeights: Boolean
+    ): PantryUnits.SubtractionResult {
+        val exact = PantryUnits.subtractQuantity(
+            currentQty = currentQty,
+            currentUnit = currentUnit,
+            usedQty = usedQty,
+            usedUnit = usedUnit
+        )
+        if (exact != PantryUnits.SubtractionResult.Incompatible || !estimatePieceWeights) {
+            return exact
+        }
+        return PantryUnitEstimator.subtractQuantityWithEstimate(
+            itemName = pantryName,
+            currentQty = currentQty,
+            currentUnit = currentUnit,
+            usedQty = usedQty,
+            usedUnit = usedUnit
+        )?.result ?: PantryUnitEstimator.subtractQuantityWithEstimate(
+            itemName = ingredientName,
+            currentQty = currentQty,
+            currentUnit = currentUnit,
+            usedQty = usedQty,
+            usedUnit = usedUnit
+        )?.result ?: exact
     }
 
     private fun subtractCompat(

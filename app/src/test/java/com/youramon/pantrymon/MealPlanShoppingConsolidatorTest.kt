@@ -385,4 +385,50 @@ class MealPlanShoppingConsolidatorTest {
             ).isEmpty()
         )
     }
+
+    @Test
+    fun `consolidate and projectRemainingPantry use piece-weight estimates only when enabled`() {
+        val today = java.time.LocalDate.of(2026, 12, 19)
+        val pantry = listOf(
+            PantryItem(
+                name = "Karotten",
+                quantity = 12.0,
+                unit = "pcs",
+                category = PantryCategory.PRODUCE,
+                expiresOn = today.plusDays(4).toString()
+            )
+        )
+        val slots = listOf(
+            MealPlanSlot(
+                id = "2026-12-19_dinner",
+                dateIso = "2026-12-19",
+                slotType = MealSlotType.DINNER,
+                servings = 1.0,
+                meal = PlannedMeal(
+                    title = "Karottensuppe",
+                    ingredients = listOf(
+                        PlannedIngredient(name = "Karotten", amount = 200.0, unit = "g")
+                    )
+                )
+            )
+        )
+
+        val disabledConsolidated = MealPlanShoppingConsolidator.consolidate(slots, pantry, estimatePieceWeights = false)
+        assertFalse(disabledConsolidated.single().fullyCoveredByPantry)
+        assertEquals(12.0, disabledConsolidated.single().availableInPantryQty ?: 0.0, 0.001)
+        assertEquals("pcs", disabledConsolidated.single().availableInPantryUnit)
+
+        val enabledConsolidated = MealPlanShoppingConsolidator.consolidate(slots, pantry, estimatePieceWeights = true)
+        assertTrue(enabledConsolidated.single().fullyCoveredByPantry)
+
+        val disabledProjection = MealPlanShoppingConsolidator.projectRemainingPantry(pantry, slots, today, estimatePieceWeights = false)
+        assertEquals(12.0, disabledProjection.remainingItems.single().quantity ?: 0.0, 0.001)
+        assertEquals("200 g", disabledProjection.reservedUsageByItemId[pantry.single().id])
+
+        val enabledProjection = MealPlanShoppingConsolidator.projectRemainingPantry(pantry, slots, today, estimatePieceWeights = true)
+        val remainingCarrots = enabledProjection.remainingItems.single()
+        assertEquals(10.0, remainingCarrots.quantity ?: 0.0, 0.001)
+        assertEquals("pcs", remainingCarrots.unit)
+        assertNull(enabledProjection.reservedUsageByItemId[pantry.single().id])
+    }
 }

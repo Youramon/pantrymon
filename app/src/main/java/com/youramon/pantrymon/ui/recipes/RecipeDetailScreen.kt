@@ -145,6 +145,14 @@ fun RecipeDetailScreen(
             }
         )
     }
+
+    if (ui.pendingManualDeductions.isNotEmpty()) {
+        com.youramon.pantrymon.ui.components.PantryMismatchDeductDialog(
+            items = ui.pendingManualDeductions,
+            onConfirm = vm::applyManualDeductions,
+            onDismiss = vm::dismissManualDeductions
+        )
+    }
 }
 
 @Composable

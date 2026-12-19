@@ -233,6 +233,7 @@ data class CookingPreferences(
     val includeEatingOut: Boolean = false,
     val pantryOnlyMode: Boolean = false,
     val maxPantryItemsForAi: Int? = null,
+    val estimatePieceWeights: Boolean = true,
     val notes: String = "",
     val kitchenEquipment: KitchenEquipment = KitchenEquipment()
 ) {
@@ -246,6 +247,7 @@ data class CookingPreferences(
             includeEatingOut ||
             pantryOnlyMode ||
             maxPantryItemsForAi != null ||
+            !estimatePieceWeights ||
             notes.isNotBlank() ||
             kitchenEquipment.isConfigured
 

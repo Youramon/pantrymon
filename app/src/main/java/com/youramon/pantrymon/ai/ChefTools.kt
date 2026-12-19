@@ -416,9 +416,16 @@ class ChefTools(
         return array.mapNotNull { item ->
             val obj = item as? JsonObject ?: return@mapNotNull null
             val ingName = readString(obj["name"]) ?: return@mapNotNull null
-            val amount = readDouble(obj["amount"])?.takeIf { it > 0.0 }
-            val unit = PantryUnits.normalize(readString(obj["unit"]))
-            val grams = readDouble(obj["grams"])?.takeIf { it > 0.0 }
+            val rawAmount = readDouble(obj["amount"])?.takeIf { it > 0.0 }
+            val rawUnit = PantryUnits.normalize(readString(obj["unit"]))
+            val rawGrams = readDouble(obj["grams"])?.takeIf { it > 0.0 }
+            val altPieces = (readDouble(obj["pieces"]) ?: readDouble(obj["pcs"]))?.takeIf { it > 0.0 }
+            val (amount, unit, grams) = if (altPieces != null && rawUnit in setOf("g", "kg")) {
+                val massGrams = rawGrams ?: if (rawUnit == "kg") rawAmount?.times(1_000.0) else rawAmount
+                Triple(altPieces, "pcs", massGrams)
+            } else {
+                Triple(rawAmount, rawUnit, rawGrams)
+            }
             val explicitId = readString(obj["pantry_item_id"])
             val resolvedId = if (resolveIds) {
                 explicitId ?: pantryItems.firstOrNull {
@@ -589,6 +596,7 @@ class ChefTools(
                             putJsonObject("sodium_mg") { put("type", "number") }
                             putJsonObject("pantry_ingredients") {
                                 put("type", "array")
+                                put("description", "Ingredients from the user's pantry. Match each item's unit from get_pantry_inventory (e.g. amount: 2, unit: 'pcs', optional grams: 180) so pantry deduction matches cleanly.")
                                 put("items", ingSchema)
                             }
                             putJsonObject("missing_ingredients") {

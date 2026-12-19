@@ -15,6 +15,7 @@ import com.youramon.pantrymon.integration.FudAiHandoff
 import com.youramon.pantrymon.integration.HealthConnectUiState
 import com.youramon.pantrymon.model.AiSettings
 import com.youramon.pantrymon.model.ConsolidatedShoppingEntry
+import com.youramon.pantrymon.model.CookingPreferences
 import com.youramon.pantrymon.model.DailyNutritionTargets
 import com.youramon.pantrymon.model.ChefMealProposal
 import com.youramon.pantrymon.model.MealPlanSlot
@@ -24,6 +25,7 @@ import com.youramon.pantrymon.model.NutritionProfile
 import com.youramon.pantrymon.model.PantryItem
 import com.youramon.pantrymon.model.PlannedMeal
 import com.youramon.pantrymon.model.SavedRecipe
+import com.youramon.pantrymon.model.UnmatchedPantryDeduction
 import com.youramon.pantrymon.model.WeeklyPlanTemplate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -51,7 +53,8 @@ private data class PlannerTransientState(
     val rerollingSlotIds: Set<String> = emptySet(),
     val loadingInstructionSlotIds: Set<String> = emptySet(),
     val errorMessage: String? = null,
-    val snackbarMessage: String? = null
+    val snackbarMessage: String? = null,
+    val pendingManualDeductions: List<UnmatchedPantryDeduction> = emptyList()
 )
 
 data class PlannerUiState(
@@ -65,12 +68,14 @@ data class PlannerUiState(
     val todayTargets: DailyNutritionTargets = dailyTargets,
     val activeCaloriesToday: Double? = null,
     val aiSettings: AiSettings = AiSettings(),
+    val estimatePieceWeights: Boolean = true,
     val generatingWeek: Boolean = false,
     val loadingAllInstructions: Boolean = false,
     val rerollingSlotIds: Set<String> = emptySet(),
     val loadingInstructionSlotIds: Set<String> = emptySet(),
     val errorMessage: String? = null,
-    val snackbarMessage: String? = null
+    val snackbarMessage: String? = null,
+    val pendingManualDeductions: List<UnmatchedPantryDeduction> = emptyList()
 ) {
     val weekDates: List<LocalDate>
         get() = (0L..6L).map { weekStart.plusDays(it) }
@@ -158,6 +163,7 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
         container.settingsStore.nutritionProfile,
         container.healthConnectManager.state,
         container.settingsStore.aiSettings,
+        container.settingsStore.cookingPreferences,
         transientState
     ) { arr ->
         val weekStart = arr[0] as LocalDate
@@ -171,7 +177,8 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
         val profile = arr[5] as NutritionProfile
         val hc = arr[6] as HealthConnectUiState
         val ai = arr[7] as AiSettings
-        val busy = arr[8] as PlannerTransientState
+        val prefs = arr[8] as CookingPreferences
+        val busy = arr[9] as PlannerTransientState
 
         PlannerUiState(
             weekStart = weekStart,
@@ -190,12 +197,14 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
             ),
             activeCaloriesToday = hc.todayActivity.activeCalories,
             aiSettings = ai,
+            estimatePieceWeights = prefs.estimatePieceWeights,
             generatingWeek = busy.generatingWeek,
             loadingAllInstructions = busy.loadingAllInstructions,
             rerollingSlotIds = busy.rerollingSlotIds,
             loadingInstructionSlotIds = busy.loadingInstructionSlotIds,
             errorMessage = busy.errorMessage,
-            snackbarMessage = busy.snackbarMessage
+            snackbarMessage = busy.snackbarMessage,
+            pendingManualDeductions = busy.pendingManualDeductions
         )
     }.stateIn(
         scope = viewModelScope,
@@ -512,7 +521,8 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
                         .dayOfWeek
                         .getDisplayName(TextStyle.SHORT, locale)
                 }.getOrDefault(dateIso)
-            }
+            },
+            estimatePieceWeights = state.estimatePieceWeights
         )
     }
 
@@ -538,10 +548,20 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
 
             // Deduct full cooked batch from pantry only when cooking the original meal (never on leftover consumption)
             val deductProposal = meal.toChefMealProposal(slot.slotType, servings = slot.servings)
-            val deducted = if (!isLeftover && deductPantry && deductProposal.pantryIngredients.isNotEmpty()) {
-                container.pantryRepository.deductIngredients(deductProposal.pantryIngredients) > 0
+            val deductResult = if (!isLeftover && deductPantry && deductProposal.pantryIngredients.isNotEmpty()) {
+                val estimate = container.settingsStore.currentCookingPreferences().estimatePieceWeights
+                container.pantryRepository.deductIngredientsDetailed(
+                    usages = deductProposal.pantryIngredients,
+                    estimatePieceWeights = estimate
+                )
             } else {
-                false
+                com.youramon.pantrymon.model.PantryDeductionResult(0)
+            }
+            val deducted = deductResult.anyModified
+            if (deductResult.skippedUnitMismatches.isNotEmpty()) {
+                transientState.update {
+                    it.copy(pendingManualDeductions = deductResult.skippedUnitMismatches)
+                }
             }
 
             // When logging to Fud AI: log 1 serving if eating leftovers or if batch-linked with leftover slot; otherwise log slot.servings
@@ -562,6 +582,15 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
                 transientState.update {
                     it.copy(snackbarMessage = context.getString(R.string.planner_leftover_logged_snackbar))
                 }
+            } else if (deductResult.estimatedConversions.isNotEmpty()) {
+                transientState.update {
+                    it.copy(
+                        snackbarMessage = context.getString(
+                            R.string.pantry_deduct_estimated_snackbar,
+                            deductResult.estimatedConversions.joinToString(", ")
+                        )
+                    )
+                }
             } else if (deducted) {
                 transientState.update {
                     it.copy(snackbarMessage = context.getString(R.string.chef_cooked_deducted_sent))
@@ -579,6 +608,28 @@ class PlannerViewModel(private val container: AppContainer) : ViewModel() {
                 )
             )
         }
+    }
+
+    fun applyManualDeductions(selections: Map<UUID, Double>) {
+        transientState.update { it.copy(pendingManualDeductions = emptyList()) }
+        if (selections.isEmpty()) return
+        viewModelScope.launch(errorHandler) {
+            val updated = container.pantryRepository.applyManualDeductions(selections)
+            if (updated > 0) {
+                transientState.update {
+                    it.copy(
+                        snackbarMessage = container.localizedContext.getString(
+                            R.string.chef_pantry_removed_snackbar,
+                            updated
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissManualDeductions() {
+        transientState.update { it.copy(pendingManualDeductions = emptyList()) }
     }
 
     fun copyRecipeText(context: Context, slot: MealPlanSlot) {

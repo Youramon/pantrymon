@@ -475,6 +475,14 @@ fun PlannerScreen(
         )
     }
 
+    if (ui.pendingManualDeductions.isNotEmpty()) {
+        com.youramon.pantrymon.ui.components.PantryMismatchDeductDialog(
+            items = ui.pendingManualDeductions,
+            onConfirm = vm::applyManualDeductions,
+            onDismiss = vm::dismissManualDeductions
+        )
+    }
+
     // Clear Week Confirm Dialog
     if (showClearConfirm) {
         AlertDialog(

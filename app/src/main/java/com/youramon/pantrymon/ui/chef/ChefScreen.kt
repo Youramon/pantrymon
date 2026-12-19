@@ -498,6 +498,14 @@ fun ChefScreen(
         )
     }
 
+    if (ui.pendingManualDeductions.isNotEmpty()) {
+        com.youramon.pantrymon.ui.components.PantryMismatchDeductDialog(
+            items = ui.pendingManualDeductions,
+            onConfirm = vm::applyManualDeductions,
+            onDismiss = vm::dismissManualDeductions
+        )
+    }
+
     if (showContextPicker) {
         ChefContextPickerSheet(
             plannedContexts = ui.plannedContexts,

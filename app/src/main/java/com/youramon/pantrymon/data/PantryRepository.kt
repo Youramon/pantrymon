@@ -7,9 +7,14 @@ import com.youramon.pantrymon.data.db.PantryDatabase
 import com.youramon.pantrymon.data.db.PantryItemEntity
 import com.youramon.pantrymon.model.ChefIngredientUsage
 import com.youramon.pantrymon.model.ChefPantryProposalItem
+import com.youramon.pantrymon.model.EstimatedSubtraction
+import com.youramon.pantrymon.model.PantryCategory
+import com.youramon.pantrymon.model.PantryDeductionResult
 import com.youramon.pantrymon.model.PantryItem
 import com.youramon.pantrymon.model.PantryItemDraft
+import com.youramon.pantrymon.model.PantryUnitEstimator
 import com.youramon.pantrymon.model.PantryUnits
+import com.youramon.pantrymon.model.UnmatchedPantryDeduction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -209,21 +214,36 @@ class PantryRepository(
         return affected
     }
 
-    suspend fun deductIngredients(usages: List<ChefIngredientUsage>): Int {
-        if (usages.isEmpty()) return 0
+    suspend fun deductIngredients(
+        usages: List<ChefIngredientUsage>,
+        estimatePieceWeights: Boolean = false
+    ): Int = deductIngredientsDetailed(usages, estimatePieceWeights).modifiedCount
+
+    suspend fun deductIngredientsDetailed(
+        usages: List<ChefIngredientUsage>,
+        estimatePieceWeights: Boolean = false
+    ): PantryDeductionResult {
+        if (usages.isEmpty()) return PantryDeductionResult(0)
         val now = clock.instant()
         var modified = 0
+        val estimatedConversions = mutableListOf<String>()
+        val skipped = linkedMapOf<UUID, UnmatchedPantryDeduction>()
         source.updateAll { current ->
             val mutable = current.toMutableList()
             for (usage in usages) {
                 val idx = findMatchIndex(mutable, usage.pantryItemId, usage.name)
                 if (idx < 0) continue
                 val existing = mutable[idx]
-                if (existing.quantity == null) continue
+                val existingQty = existing.quantity ?: continue
+                if (existingQty <= 0.0) continue
 
-                val primaryResult = if (usage.amount != null && usage.amount > 0.0) {
+                val hasAmount = usage.amount != null && usage.amount > 0.0
+                val hasGrams = usage.grams != null && usage.grams > 0.0
+                if (!hasAmount && !hasGrams) continue
+
+                val primaryResult = if (hasAmount) {
                     PantryUnits.subtractQuantity(
-                        existing.quantity,
+                        existingQty,
                         existing.unit,
                         usage.amount,
                         usage.unit ?: existing.unit
@@ -232,11 +252,11 @@ class PantryRepository(
                     PantryUnits.SubtractionResult.Incompatible
                 }
 
-                val result = if (primaryResult != PantryUnits.SubtractionResult.Incompatible) {
+                val exactResult = if (primaryResult != PantryUnits.SubtractionResult.Incompatible) {
                     primaryResult
-                } else if (usage.grams != null && usage.grams > 0.0) {
+                } else if (hasGrams) {
                     PantryUnits.subtractQuantity(
-                        existing.quantity,
+                        existingQty,
                         existing.unit,
                         usage.grams,
                         "g"
@@ -245,11 +265,99 @@ class PantryRepository(
                     PantryUnits.SubtractionResult.Incompatible
                 }
 
-                when (result) {
+                if (exactResult != PantryUnits.SubtractionResult.Incompatible) {
+                    when (exactResult) {
+                        is PantryUnits.SubtractionResult.Remaining -> {
+                            mutable[idx] = existing.copy(
+                                quantity = exactResult.quantity,
+                                unit = exactResult.unit,
+                                updatedAt = now
+                            )
+                            modified++
+                        }
+                        PantryUnits.SubtractionResult.Depleted -> {
+                            mutable.removeAt(idx)
+                            modified++
+                        }
+                        PantryUnits.SubtractionResult.Incompatible -> Unit
+                    }
+                    continue
+                }
+
+                val estimated = if (estimatePieceWeights) estimateForUsage(existing, usage) else null
+                if (estimated != null) {
+                    when (val estResult = estimated.result) {
+                        is PantryUnits.SubtractionResult.Remaining -> {
+                            mutable[idx] = existing.copy(
+                                quantity = estResult.quantity,
+                                unit = estResult.unit,
+                                updatedAt = now
+                            )
+                            modified++
+                        }
+                        PantryUnits.SubtractionResult.Depleted -> {
+                            mutable.removeAt(idx)
+                            modified++
+                        }
+                        PantryUnits.SubtractionResult.Incompatible -> Unit
+                    }
+                    val formattedUsed = PantryUnits.formatQuantity(estimated.convertedUsedQty, estimated.convertedUsedUnit)
+                    if (formattedUsed != null) {
+                        estimatedConversions += "${existing.name}: −$formattedUsed"
+                    }
+                    continue
+                }
+
+                // Ignore tiny spice/condiment seasoning amounts (e.g. "1 tsp Salt")
+                if (existing.category == PantryCategory.SPICES_CONDIMENTS &&
+                    PantryUnits.normalize(usage.unit) in setOf("tsp", "tbsp")
+                ) {
+                    continue
+                }
+
+                if (existing.id !in skipped) {
+                    val suggested = estimateForUsage(existing, usage)
+                        ?.convertedUsedQty
+                        ?.coerceAtMost(existingQty)
+                    skipped[existing.id] = UnmatchedPantryDeduction(
+                        pantryItemId = existing.id,
+                        pantryItemName = existing.name,
+                        currentQuantity = existingQty,
+                        currentUnit = existing.unit,
+                        recipeIngredientName = usage.name,
+                        recipeAmount = usage.amount,
+                        recipeUnit = usage.unit,
+                        recipeGrams = usage.grams,
+                        suggestedDeductQty = suggested
+                    )
+                }
+            }
+            mutable
+        }
+        return PantryDeductionResult(
+            modifiedCount = modified,
+            estimatedConversions = estimatedConversions,
+            skippedUnitMismatches = skipped.values.toList()
+        )
+    }
+
+    suspend fun applyManualDeductions(deductions: Map<UUID, Double>): Int {
+        if (deductions.isEmpty()) return 0
+        val now = clock.instant()
+        var modified = 0
+        source.updateAll { current ->
+            val mutable = current.toMutableList()
+            for ((id, amount) in deductions) {
+                if (!amount.isFinite() || amount <= 0.0) continue
+                val idx = mutable.indexOfFirst { it.id == id }
+                if (idx < 0) continue
+                val existing = mutable[idx]
+                val existingQty = existing.quantity ?: continue
+                when (val sub = PantryUnits.subtractQuantity(existingQty, existing.unit, amount, existing.unit)) {
                     is PantryUnits.SubtractionResult.Remaining -> {
                         mutable[idx] = existing.copy(
-                            quantity = result.quantity,
-                            unit = result.unit,
+                            quantity = sub.quantity,
+                            unit = sub.unit,
                             updatedAt = now
                         )
                         modified++
@@ -264,6 +372,32 @@ class PantryRepository(
             mutable
         }
         return modified
+    }
+
+    private fun estimateForUsage(existing: PantryItem, usage: ChefIngredientUsage): EstimatedSubtraction? {
+        val qty = existing.quantity ?: return null
+        val names = listOf(existing.name, usage.name).distinct()
+        for (name in names) {
+            if (usage.amount != null && usage.amount > 0.0) {
+                PantryUnitEstimator.subtractQuantityWithEstimate(
+                    itemName = name,
+                    currentQty = qty,
+                    currentUnit = existing.unit,
+                    usedQty = usage.amount,
+                    usedUnit = usage.unit
+                )?.let { return it }
+            }
+            if (usage.grams != null && usage.grams > 0.0) {
+                PantryUnitEstimator.subtractQuantityWithEstimate(
+                    itemName = name,
+                    currentQty = qty,
+                    currentUnit = existing.unit,
+                    usedQty = usage.grams,
+                    usedUnit = "g"
+                )?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun mergeSingle(

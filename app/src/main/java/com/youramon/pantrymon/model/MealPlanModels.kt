@@ -71,8 +71,15 @@ data class PlannedIngredient(
 
     fun formattedSummary(servings: Double = 1.0): String {
         val s = scaled(servings)
-        val qty = PantryUnits.formatQuantity(s.amount, s.unit)
-            ?: s.grams?.takeIf { it.isFinite() && it > 0.0 }?.let { PantryUnits.formatQuantity(it, "g") }
+        val normUnit = PantryUnits.normalize(s.unit)
+        val primaryQty = PantryUnits.formatQuantity(s.amount, s.unit)
+        val gramsQty = s.grams?.takeIf { it.isFinite() && it > 0.0 }?.let { PantryUnits.formatQuantity(it, "g") }
+        val qty = when {
+            primaryQty != null && gramsQty != null && normUnit != null && normUnit !in setOf("g", "kg", "oz", "lb") ->
+                "$primaryQty · ~$gramsQty"
+            primaryQty != null -> primaryQty
+            else -> gramsQty
+        }
         return if (qty != null) "${s.name} ($qty)" else s.name
     }
 

@@ -41,8 +41,15 @@ data class ChefIngredientUsage(
     val fat: Double = 0.0
 ) {
     fun formattedSummary(): String {
-        val qty = PantryUnits.formatQuantity(amount, unit)
-            ?: grams?.takeIf { it.isFinite() && it > 0.0 }?.let { PantryUnits.formatQuantity(it, "g") }
+        val normUnit = PantryUnits.normalize(unit)
+        val primaryQty = PantryUnits.formatQuantity(amount, unit)
+        val gramsQty = grams?.takeIf { it.isFinite() && it > 0.0 }?.let { PantryUnits.formatQuantity(it, "g") }
+        val qty = when {
+            primaryQty != null && gramsQty != null && normUnit != null && normUnit !in setOf("g", "kg", "oz", "lb") ->
+                "$primaryQty · ~$gramsQty"
+            primaryQty != null -> primaryQty
+            else -> gramsQty
+        }
         return if (qty != null) "$name ($qty)" else name
     }
 

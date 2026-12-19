@@ -438,6 +438,25 @@ fun CookingPreferencesScreen(
                                 }
                             }
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.cooking_estimate_piece_weights_title), fontWeight = FontWeight.Medium)
+                                Text(
+                                    stringResource(R.string.cooking_estimate_piece_weights_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            PantrymonSwitch(
+                                checked = draft.estimatePieceWeights,
+                                onCheckedChange = { draft = draft.copy(estimatePieceWeights = it) },
+                                modifier = Modifier.testTag("estimatePieceWeightsSwitch")
+                            )
+                        }
                         OutlinedTextField(
                             value = draft.notes,
                             onValueChange = { draft = draft.copy(notes = it) },
