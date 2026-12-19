@@ -9,6 +9,8 @@ import com.youramon.pantrymon.model.ChefShoppingProposal
 import com.youramon.pantrymon.model.DailyActivitySummary
 import com.youramon.pantrymon.model.DailyNutritionSummary
 import com.youramon.pantrymon.model.DailyNutritionTargets
+import com.youramon.pantrymon.model.MealPlanSlot
+import com.youramon.pantrymon.model.MealSlotMode
 import com.youramon.pantrymon.model.MealTypeHint
 import com.youramon.pantrymon.model.NutritionGapSummary
 import com.youramon.pantrymon.model.PantryCategory
@@ -22,6 +24,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -88,6 +91,7 @@ class ChefTools(
     private val collector: ChefProposalCollector = ChefProposalCollector(),
     private val activityToday: DailyActivitySummary = DailyActivitySummary(),
     private val maxPantryItemsForAi: Int? = null,
+    private val plannedSlots: List<MealPlanSlot> = emptyList(),
     private val clock: Clock = Clock.systemDefaultZone()
 ) {
     val proposals: ChefProposalCollector get() = collector
@@ -96,6 +100,7 @@ class ChefTools(
         "get_pantry_inventory" -> getPantryInventory(call.arguments)
         "get_shopping_list" -> getShoppingList()
         "get_daily_nutrition_gaps" -> getDailyNutritionGaps()
+        "get_meal_plan" -> getMealPlan(call.arguments)
         "propose_meal_recipe" -> proposeMeal(call.arguments)
         "propose_pantry_update" -> proposePantry(call.arguments)
         "propose_shopping_update" -> proposeShopping(call.arguments)
@@ -232,6 +237,54 @@ class ChefTools(
             putJsonArray("notable_shortfalls") {
                 gap.notableShortfalls().forEach { add(JsonPrimitive(it)) }
             }
+        }.toString()
+    }
+
+    private fun getMealPlan(args: JsonObject): String {
+        val dateFilter = readString(args["date"])
+        val includeCooked = (args["include_cooked"] as? JsonPrimitive)?.booleanOrNull ?: true
+        val byId = plannedSlots.associateBy { it.id }
+
+        val entries = plannedSlots
+            .sortedWith(compareBy<MealPlanSlot> { it.dateIso }.thenBy { it.slotType.sortOrder })
+            .mapNotNull { slot ->
+                if (dateFilter != null && slot.dateIso != dateFilter) return@mapNotNull null
+                if (!includeCooked && slot.cooked) return@mapNotNull null
+                val meal = if (slot.mode == MealSlotMode.LEFTOVER) {
+                    slot.leftoverSourceSlotId?.let { byId[it]?.meal }
+                } else {
+                    slot.meal
+                } ?: return@mapNotNull null
+                slot to meal
+            }
+
+        return buildJsonObject {
+            put("slot_count", entries.size)
+            put("meals", buildJsonArray {
+                entries.forEach { (slot, meal) ->
+                    val effectiveServings = if (slot.mode == MealSlotMode.LEFTOVER) 1.0 else slot.servings
+                    add(buildJsonObject {
+                        put("slot_id", slot.id)
+                        put("date", slot.dateIso)
+                        put("meal_type", slot.slotType.wireValue)
+                        put("mode", slot.mode.wireValue)
+                        put("servings", round1(effectiveServings))
+                        put("cooked", slot.cooked)
+                        put("title", meal.title)
+                        if (meal.summary.isNotBlank()) put("summary", meal.summary)
+                        put("calories", meal.calories)
+                        put("protein_g", round1(meal.protein))
+                        put("carbs_g", round1(meal.carbs))
+                        put("fat_g", round1(meal.fat))
+                        putJsonArray("ingredients") {
+                            meal.ingredients.forEach { add(JsonPrimitive(it.formattedSummary(effectiveServings))) }
+                        }
+                        putJsonArray("instructions") {
+                            meal.instructions.forEach { add(JsonPrimitive(it)) }
+                        }
+                    })
+                }
+            })
         }.toString()
     }
 
@@ -482,6 +535,23 @@ class ChefTools(
                     parametersSchema = buildJsonObject {
                         put("type", "object")
                         putJsonObject("properties") {}
+                    }
+                ),
+                AiToolDefinition(
+                    name = "get_meal_plan",
+                    description = "Fetch planned meals from the user's current and next week meal planner (including ingredients, macros, and steps if generated).",
+                    parametersSchema = buildJsonObject {
+                        put("type", "object")
+                        putJsonObject("properties") {
+                            putJsonObject("date") {
+                                put("type", "string")
+                                put("description", "Optional ISO date filter (YYYY-MM-DD)")
+                            }
+                            putJsonObject("include_cooked") {
+                                put("type", "boolean")
+                                put("description", "Optional flag whether to include meals already marked cooked (defaults to true)")
+                            }
+                        }
                     }
                 ),
                 AiToolDefinition(

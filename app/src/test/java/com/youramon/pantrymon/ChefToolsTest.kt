@@ -91,13 +91,14 @@ class ChefToolsTest {
     )
 
     @Test
-    fun `tool definitions include all seven chef tools`() {
+    fun `tool definitions include all eight chef tools`() {
         val names = ChefTools.TOOL_DEFINITIONS.map { it.name }.toSet()
         assertEquals(
             setOf(
                 "get_pantry_inventory",
                 "get_shopping_list",
                 "get_daily_nutrition_gaps",
+                "get_meal_plan",
                 "propose_meal_recipe",
                 "propose_pantry_update",
                 "propose_shopping_update",
@@ -267,5 +268,110 @@ class ChefToolsTest {
         ).jsonObject
         assertTrue(overflowRes.containsKey("error"))
         assertFalse(collector.shoppingProposals.any { it.items.any { item -> item.name == "Overflow Garlic" } })
+    }
+
+    @Test
+    fun `get_meal_plan resolves leftovers and honors date and include_cooked filters`() {
+        val satDinner = com.youramon.pantrymon.model.MealPlanSlot(
+            id = "2026-05-02_dinner",
+            dateIso = "2026-05-02",
+            slotType = com.youramon.pantrymon.model.MealSlotType.DINNER,
+            servings = 2.0,
+            cooked = true,
+            meal = com.youramon.pantrymon.model.PlannedMeal(
+                title = "Karotten-Suppe",
+                summary = "Cremig.",
+                calories = 480,
+                protein = 22.0,
+                carbs = 55.0,
+                fat = 16.0,
+                ingredients = listOf(
+                    com.youramon.pantrymon.model.PlannedIngredient("Karotten", amount = 150.0, unit = "g")
+                ),
+                instructions = listOf("Kochen und pürieren.")
+            )
+        )
+        val sunLunchLeftover = com.youramon.pantrymon.model.MealPlanSlot(
+            id = "2026-05-03_lunch",
+            dateIso = "2026-05-03",
+            slotType = com.youramon.pantrymon.model.MealSlotType.LUNCH,
+            mode = com.youramon.pantrymon.model.MealSlotMode.LEFTOVER,
+            leftoverSourceSlotId = satDinner.id,
+            cooked = false
+        )
+        val tools = ChefTools(
+            pantryItems = pantry,
+            shoppingItems = shopping,
+            targets = targets,
+            consumedToday = consumed,
+            plannedSlots = listOf(satDinner, sunLunchLeftover),
+            clock = fixedClock
+        )
+
+        val allRes = Json.parseToJsonElement(
+            tools.execute(AiToolCall("m1", "get_meal_plan", JsonObject(emptyMap())))
+        ).jsonObject
+        assertEquals(2, allRes["slot_count"]!!.jsonPrimitive.int)
+        val meals = allRes["meals"]!!.jsonArray
+        assertEquals("Karotten (300 g)", meals[0].jsonObject["ingredients"]!!.jsonArray[0].jsonPrimitive.content)
+        assertEquals("Karotten-Suppe", meals[1].jsonObject["title"]!!.jsonPrimitive.content)
+        assertEquals("Karotten (150 g)", meals[1].jsonObject["ingredients"]!!.jsonArray[0].jsonPrimitive.content)
+
+        val filteredDate = Json.parseToJsonElement(
+            tools.execute(
+                AiToolCall(
+                    "m2",
+                    "get_meal_plan",
+                    buildJsonObject { put("date", "2026-05-03") }
+                )
+            )
+        ).jsonObject
+        assertEquals(1, filteredDate["slot_count"]!!.jsonPrimitive.int)
+        assertEquals("2026-05-03", filteredDate["meals"]!!.jsonArray[0].jsonObject["date"]!!.jsonPrimitive.content)
+
+        val onlyUncooked = Json.parseToJsonElement(
+            tools.execute(
+                AiToolCall(
+                    "m3",
+                    "get_meal_plan",
+                    buildJsonObject { put("include_cooked", false) }
+                )
+            )
+        ).jsonObject
+        assertEquals(1, onlyUncooked["slot_count"]!!.jsonPrimitive.int)
+        assertEquals("2026-05-03_lunch", onlyUncooked["meals"]!!.jsonArray[0].jsonObject["slot_id"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `ChefRecipeContext scales ingredients and formats prompt block`() {
+        val slot = com.youramon.pantrymon.model.MealPlanSlot(
+            id = "2026-05-02_dinner",
+            dateIso = "2026-05-02",
+            slotType = com.youramon.pantrymon.model.MealSlotType.DINNER,
+            servings = 2.0
+        )
+        val meal = com.youramon.pantrymon.model.PlannedMeal(
+            title = "Gemüsepfanne",
+            summary = "Bunt und schnell.",
+            prepTimeMinutes = 20,
+            calories = 510,
+            protein = 29.0,
+            carbs = 52.0,
+            fat = 18.0,
+            fiber = 9.0,
+            ingredients = listOf(
+                com.youramon.pantrymon.model.PlannedIngredient("Karotten", amount = 100.0, unit = "g")
+            ),
+            instructions = listOf("Gemüse schneiden.", "Kurz anbraten.")
+        )
+        val ctx = com.youramon.pantrymon.model.ChefRecipeContext.fromPlannedSlot(slot, meal)
+        assertEquals(listOf("Karotten (200 g)"), ctx.ingredients)
+        val block = ctx.toPromptBlock()
+        assertTrue(block.contains("Title: Gemüsepfanne"))
+        assertTrue(block.contains("Planned slot: 2026-05-02, dinner"))
+        assertTrue(block.contains("Macros per serving: 510 kcal, 29g protein, 52g carbs, 18g fat, 9g fiber"))
+        assertTrue(block.contains("- Karotten (200 g)"))
+        assertTrue(block.contains("1. Gemüse schneiden."))
+        assertTrue(block.contains("2. Kurz anbraten."))
     }
 }

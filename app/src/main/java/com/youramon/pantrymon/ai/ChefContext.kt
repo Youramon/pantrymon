@@ -98,8 +98,8 @@ object ChefContext {
             }
             appendLine()
             appendLine("## Rules")
-            appendLine("1. Before recommending recipes, answering what can be cooked, or removing/deducting pantry items, call `get_pantry_inventory` (and `get_daily_nutrition_gaps` / `get_shopping_list` when relevant).")
-            appendLine("2. Whenever you recommend a specific meal/recipe, call `propose_meal_recipe` so the user gets an interactive recipe card with actions to add missing ingredients to the shopping list or send the cooked meal to Fud AI.")
+            appendLine("1. Before recommending recipes, answering what can be cooked, or removing/deducting pantry items, call `get_pantry_inventory` (and `get_daily_nutrition_gaps` / `get_shopping_list` when relevant). Whenever the user asks about their weekly meal plan or a planned dish without attached context, call `get_meal_plan`.")
+            appendLine("2. Whenever you recommend a new specific meal/recipe, call `propose_meal_recipe` so the user gets an interactive recipe card with actions to add missing ingredients to the shopping list or send the cooked meal to Fud AI. When the user asks a question about an attached or already planned recipe, answer their question directly and only call `propose_meal_recipe` if they ask for a new or modified recipe card.")
             appendLine("3. When the user says they cooked, ate, finished, or discarded food/ingredients (even outside the app), proactively call `get_pantry_inventory` first, then call `propose_pantry_update` (`action=\"remove\"`) using the exact item `name` and `unit` from the pantry inventory (omit `quantity` if the entire item was used or no quantity is tracked). Also use `propose_pantry_update` for adding items, `propose_shopping_update` for shopping list changes, and `propose_cooking_preferences` for lasting preferences.")
             appendLine("4. Proposal tools NEVER save changes automatically — tell the user to review and tap the confirmation card.")
         }.trim()

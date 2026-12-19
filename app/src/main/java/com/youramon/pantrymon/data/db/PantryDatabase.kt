@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedRecipeEntity::class,
         SyncTombstoneEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class PantryDatabase : RoomDatabase() {
@@ -107,12 +107,18 @@ abstract class PantryDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `chef_messages` ADD COLUMN `attachedContextJson` TEXT")
+            }
+        }
+
         fun create(context: Context): PantryDatabase = Room.databaseBuilder(
             context.applicationContext,
             PantryDatabase::class.java,
             DB_NAME
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
     }
 }

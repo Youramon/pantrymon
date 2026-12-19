@@ -130,6 +130,20 @@
     <string name="chef_recipe_card_title">Proposed Recipe</string>
     <string name="chef_recipe_fullscreen_open">Open full screen</string>
     <string name="chef_steps_title">Preparation</string>
+    <string name="chef_attach_recipe_context">Attach dish as context</string>
+    <string name="chef_attached_context_title">Context: %1$s</string>
+    <string name="chef_remove_context">Remove context</string>
+    <string name="chef_context_picker_title">Use dish as chat context</string>
+    <string name="chef_context_picker_planned">From weekly planner</string>
+    <string name="chef_context_picker_saved">My recipes</string>
+    <string name="chef_context_picker_empty">No planned meals or saved recipes yet.</string>
+    <string name="chef_context_chip_variation">Suggest variation</string>
+    <string name="chef_context_prompt_variation">Please suggest a variation for this dish.</string>
+    <string name="chef_context_chip_substitute">Substitute ingredients</string>
+    <string name="chef_context_prompt_substitute">Which ingredients can I substitute here with what I have in my pantry?</string>
+    <string name="chef_context_chip_tips">Cooking tips</string>
+    <string name="chef_context_prompt_tips">Give me practical preparation and cooking tips for this dish.</string>
+    <string name="chef_input_placeholder_context">Ask a question about this dish…</string>
     <string name="chef_meal_prep_minutes">%1$d min</string>
     <string name="chef_meal_fiber">%1$dg fiber</string>
     <string name="chef_meal_from_pantry">From your pantry:</string>
@@ -305,7 +319,7 @@
     <string name="planner_reroll_hint_placeholder">Optional request (e.g. \"vegetarian\", \"pasta\")</string>
     <string name="planner_favorite_add">Save to My recipes</string>
     <string name="planner_favorite_saved">Saved to My recipes</string>
-    <string name="planner_adjust_in_chef">Adjust in AI Chef</string>
+    <string name="planner_ask_in_chef">Ask in AI Chef</string>
     <string name="planner_log_leftover_fudai">Log leftovers in Fud AI</string>
     <string name="planner_cooked_badge">Cooked</string>
     <string name="planner_pick_favorite">Pick a saved recipe:</string>
@@ -325,7 +339,6 @@
     <string name="planner_steps_loaded_snackbar">Generated steps for %1$d meals</string>
     <string name="planner_shopping_added_snackbar">Added %1$d items to shopping list</string>
     <string name="planner_leftover_logged_snackbar">Leftover portion sent to Fud AI</string>
-    <string name="planner_adjust_chef_prompt">Adjust my planned %1$s (%2$s): \"%3$s\" (%4$d kcal, ingredients: %5$s). Please suggest an adaptation.</string>
     <string name="planner_clear_week_confirm">Remove all slots from this week?</string>
 
     <string name="error_unexpected">Something unexpected went wrong: %1$s</string>

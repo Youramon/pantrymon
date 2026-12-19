@@ -50,7 +50,8 @@ data class ChefUiState(
     val aiSettings: AiSettings = AiSettings(),
     val sending: Boolean = false,
     val snackbarMessage: String? = null,
-    val savedRecipes: List<SavedRecipe> = emptyList()
+    val savedRecipes: List<SavedRecipe> = emptyList(),
+    val plannedContexts: List<com.youramon.pantrymon.model.ChefRecipeContext> = emptyList()
 ) {
     fun savedVersionOf(proposal: ChefMealProposal): SavedRecipe? =
         savedRecipes.firstOrNull { it.title.trim().equals(proposal.name.trim(), ignoreCase = true) }
@@ -66,6 +67,16 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
         snackbarState.value = AiError.messageFor(error, container.localizedContext)
     }
 
+    private val thisMonday = java.time.LocalDate.now()
+        .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+
+    private val upcomingPlanSlots = combine(
+        container.mealPlanRepository.observeWeek(thisMonday),
+        container.mealPlanRepository.observeWeek(thisMonday.plusWeeks(1))
+    ) { currentWeek, nextWeek ->
+        currentWeek + nextWeek
+    }
+
     val ui: StateFlow<ChefUiState> = combine(
         container.chefRepository.messages,
         container.pantryRepository.items,
@@ -75,7 +86,8 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
         container.settingsStore.aiSettings,
         sendingState,
         snackbarState,
-        container.savedRecipeRepository.recipes
+        container.savedRecipeRepository.recipes,
+        upcomingPlanSlots
     ) { arr ->
         @Suppress("UNCHECKED_CAST")
         val messages = arr[0] as List<ChefMessage>
@@ -90,6 +102,23 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
         val snackbar = arr[7] as String?
         @Suppress("UNCHECKED_CAST")
         val saved = arr[8] as List<SavedRecipe>
+        @Suppress("UNCHECKED_CAST")
+        val planSlots = arr[9] as List<com.youramon.pantrymon.model.MealPlanSlot>
+
+        val slotsById = planSlots.associateBy { it.id }
+        val plannedContexts = planSlots
+            .sortedWith(
+                compareBy<com.youramon.pantrymon.model.MealPlanSlot> { it.dateIso }
+                    .thenBy { it.slotType.sortOrder }
+            )
+            .mapNotNull { slot ->
+                val meal = if (slot.mode == com.youramon.pantrymon.model.MealSlotMode.LEFTOVER) {
+                    slot.leftoverSourceSlotId?.let { slotsById[it]?.meal }
+                } else {
+                    slot.meal
+                } ?: return@mapNotNull null
+                com.youramon.pantrymon.model.ChefRecipeContext.fromPlannedSlot(slot, meal)
+            }
 
         val targets = profile.computeTargets(
             healthWeightKg = hc.bodyMetrics.weightKg,
@@ -111,7 +140,8 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
             aiSettings = ai,
             sending = sending,
             snackbarMessage = snackbar,
-            savedRecipes = saved
+            savedRecipes = saved,
+            plannedContexts = plannedContexts
         )
     }.stateIn(
         scope = viewModelScope,
@@ -129,13 +159,16 @@ class ChefViewModel(private val container: AppContainer) : ViewModel() {
         snackbarState.value = null
     }
 
-    fun sendMessage(text: String) {
+    fun sendMessage(
+        text: String,
+        attachedContext: com.youramon.pantrymon.model.ChefRecipeContext? = null
+    ) {
         val clean = text.trim()
         if (clean.isEmpty() || sendingState.value) return
         viewModelScope.launch(errorHandler) {
             sendingState.value = true
             try {
-                container.chefService.sendMessage(clean)
+                container.chefService.sendMessage(clean, attachedContext)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

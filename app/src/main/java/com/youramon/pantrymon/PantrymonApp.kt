@@ -99,7 +99,12 @@ class AppContainer(app: Application) {
             chefRepository = chefRepository,
             settingsStore = settingsStore,
             healthConnectManager = healthConnectManager,
-            recentDishes = { collectRecentDishTitles(savedRecipeRepository, mealPlanRepository) }
+            recentDishes = { collectRecentDishTitles(savedRecipeRepository, mealPlanRepository) },
+            mealPlanSlots = {
+                val monday = java.time.LocalDate.now()
+                    .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                mealPlanRepository.getWeek(monday) + mealPlanRepository.getWeek(monday.plusWeeks(1))
+            }
         )
     }
 

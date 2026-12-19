@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -65,7 +66,12 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecipeDetailScreen(container: AppContainer, recipeId: String, onBack: () -> Unit) {
+fun RecipeDetailScreen(
+    container: AppContainer,
+    recipeId: String,
+    onAskChefWithContext: (com.youramon.pantrymon.model.ChefRecipeContext) -> Unit = {},
+    onBack: () -> Unit
+) {
     val vm: RecipesViewModel = viewModel(factory = RecipesViewModel.Factory(container))
     val ui by vm.ui.collectAsState()
     val snackbarHost = remember { SnackbarHostState() }
@@ -94,6 +100,18 @@ fun RecipeDetailScreen(container: AppContainer, recipeId: String, onBack: () -> 
                 },
                 actions = {
                     if (recipe != null) {
+                        IconButton(
+                            onClick = {
+                                onAskChefWithContext(
+                                    com.youramon.pantrymon.model.ChefRecipeContext.fromSavedRecipe(recipe)
+                                )
+                            }
+                        ) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Filled.Chat,
+                                contentDescription = stringResource(R.string.planner_ask_in_chef)
+                            )
+                        }
                         RecipeExportButton(
                             iconOnly = true,
                             onExport = { target -> exporter.export(target, listOf(recipe.toChefMealProposal())) }

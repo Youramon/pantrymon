@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.youramon.pantrymon.model.ChefMessage
+import com.youramon.pantrymon.model.ChefRecipeContext
 import com.youramon.pantrymon.model.ChefMealProposal
 import com.youramon.pantrymon.model.ChefPantryProposal
 import com.youramon.pantrymon.model.ChefPreferenceProposal
@@ -179,7 +180,8 @@ data class ChefMessageEntity(
     val mealProposalsJson: String,
     val pantryProposalsJson: String,
     val shoppingProposalsJson: String,
-    val preferenceProposalsJson: String
+    val preferenceProposalsJson: String,
+    val attachedContextJson: String? = null
 ) {
     fun toModel(): ChefMessage = ChefMessage(
         id = UUID.fromString(id),
@@ -189,7 +191,10 @@ data class ChefMessageEntity(
         mealProposals = decodeList(mealProposalsJson),
         pantryProposals = decodeList(pantryProposalsJson),
         shoppingProposals = decodeList(shoppingProposalsJson),
-        preferenceProposals = decodeList(preferenceProposalsJson)
+        preferenceProposals = decodeList(preferenceProposalsJson),
+        attachedContext = attachedContextJson?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { DbJson.decodeFromString<ChefRecipeContext>(raw) }.getOrNull()
+        }
     )
 
     companion object {
@@ -204,7 +209,8 @@ data class ChefMessageEntity(
             mealProposalsJson = DbJson.encodeToString(msg.mealProposals),
             pantryProposalsJson = DbJson.encodeToString(msg.pantryProposals),
             shoppingProposalsJson = DbJson.encodeToString(msg.shoppingProposals),
-            preferenceProposalsJson = DbJson.encodeToString(msg.preferenceProposals)
+            preferenceProposalsJson = DbJson.encodeToString(msg.preferenceProposals),
+            attachedContextJson = msg.attachedContext?.let { DbJson.encodeToString(it) }
         )
     }
 }

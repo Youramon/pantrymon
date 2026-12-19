@@ -6,6 +6,8 @@ import com.youramon.pantrymon.data.SettingsStore
 import com.youramon.pantrymon.data.ShoppingRepository
 import com.youramon.pantrymon.integration.HealthConnectManager
 import com.youramon.pantrymon.model.ChefMessage
+import com.youramon.pantrymon.model.ChefRecipeContext
+import com.youramon.pantrymon.model.MealPlanSlot
 import java.time.Instant
 import java.util.UUID
 
@@ -17,9 +19,14 @@ class ChefService(
     private val settingsStore: SettingsStore,
     private val healthConnectManager: HealthConnectManager,
     /** Titles of recently cooked dishes; only called when the variety preference is on. */
-    private val recentDishes: suspend () -> List<String> = { emptyList() }
+    private val recentDishes: suspend () -> List<String> = { emptyList() },
+    /** Current and upcoming meal plan slots exposed through the get_meal_plan tool. */
+    private val mealPlanSlots: suspend () -> List<MealPlanSlot> = { emptyList() }
 ) {
-    suspend fun sendMessage(userText: String): ChefMessage {
+    suspend fun sendMessage(
+        userText: String,
+        attachedContext: ChefRecipeContext? = null
+    ): ChefMessage {
         val cleanText = userText.trim()
         require(cleanText.isNotEmpty()) { "Message cannot be empty" }
 
@@ -54,14 +61,15 @@ class ChefService(
             id = UUID.randomUUID(),
             isUser = true,
             content = cleanText,
-            createdAt = Instant.now()
+            createdAt = Instant.now(),
+            attachedContext = attachedContext
         )
         chefRepository.append(userMsg)
 
         val turns = mutableListOf<AiChatTurn>()
         recentHistory.forEach { msg ->
             if (msg.isUser) {
-                turns += AiChatTurn.UserTurn(text = msg.content)
+                turns += AiChatTurn.UserTurn(text = formatUserTurn(msg.content, msg.attachedContext))
             } else {
                 val contextNotes = buildList {
                     if (msg.content.isNotBlank()) add(msg.content)
@@ -73,7 +81,7 @@ class ChefService(
                 turns += AiChatTurn.AssistantTurn(text = contextNotes)
             }
         }
-        turns += AiChatTurn.UserTurn(text = cleanText)
+        turns += AiChatTurn.UserTurn(text = formatUserTurn(cleanText, attachedContext))
 
         val collector = ChefProposalCollector()
         val tools = ChefTools(
@@ -83,6 +91,7 @@ class ChefService(
             consumedToday = hcState.todaySummary,
             activityToday = profile.visibleActivity(hcState.todayActivity),
             maxPantryItemsForAi = cookingPrefs.maxPantryItemsForAi,
+            plannedSlots = mealPlanSlots(),
             collector = collector
         )
 
@@ -124,6 +133,9 @@ class ChefService(
         chefRepository.append(assistantMsg)
         return assistantMsg
     }
+
+    private fun formatUserTurn(text: String, ctx: ChefRecipeContext?): String =
+        if (ctx == null) text else "${ctx.toPromptBlock()}\n\nUser message:\n$text"
 
     companion object {
         private const val MAX_TOOL_ROUNDS = 6

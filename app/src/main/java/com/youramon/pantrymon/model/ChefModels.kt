@@ -3,7 +3,9 @@ package com.youramon.pantrymon.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.Instant
+import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 
 @Serializable
 enum class ProposalStatus {
@@ -231,6 +233,103 @@ data class ChefPreferenceProposal(
 }
 
 @Serializable
+data class ChefRecipeContext(
+    val title: String,
+    val dateIso: String? = null,
+    val slotType: MealSlotType? = null,
+    val servings: Double = 1.0,
+    val prepTimeMinutes: Int? = null,
+    val summary: String = "",
+    val caloriesPerServing: Int = 0,
+    val proteinPerServing: Double = 0.0,
+    val carbsPerServing: Double = 0.0,
+    val fatPerServing: Double = 0.0,
+    val fiberPerServing: Double? = null,
+    val ingredients: List<String> = emptyList(),
+    val instructions: List<String> = emptyList(),
+    val isLeftover: Boolean = false
+) {
+    fun toPromptBlock(): String = buildString {
+        appendLine("[Attached Recipe Context — the user is asking about this specific dish:]")
+        appendLine("Title: $title")
+        if (dateIso != null || slotType != null) {
+            val slotParts = buildList {
+                dateIso?.let { add(it) }
+                slotType?.let { add(it.wireValue) }
+                if (isLeftover) add("leftover")
+            }.joinToString(", ")
+            appendLine("Planned slot: $slotParts")
+        }
+        val formattedServings = if (kotlin.math.abs(servings - servings.roundToInt()) < 0.01) {
+            servings.roundToInt().toString()
+        } else {
+            String.format(Locale.US, "%.1f", servings)
+        }
+        appendLine("Servings: $formattedServings")
+        prepTimeMinutes?.takeIf { it > 0 }?.let { appendLine("Prep time: $it min") }
+        val macroParts = buildList {
+            add("$caloriesPerServing kcal")
+            add("${proteinPerServing.roundToInt()}g protein")
+            add("${carbsPerServing.roundToInt()}g carbs")
+            add("${fatPerServing.roundToInt()}g fat")
+            fiberPerServing?.takeIf { it > 0.0 }?.let { add("${it.roundToInt()}g fiber") }
+        }.joinToString(", ")
+        appendLine("Macros per serving: $macroParts")
+        summary.trim().takeIf { it.isNotEmpty() }?.let { appendLine("Summary: $it") }
+        if (ingredients.isNotEmpty()) {
+            appendLine("Ingredients (scaled for $formattedServings servings):")
+            ingredients.forEach { appendLine("- $it") }
+        }
+        if (instructions.isNotEmpty()) {
+            appendLine("Preparation steps:")
+            instructions.forEachIndexed { idx, step -> appendLine("${idx + 1}. $step") }
+        } else {
+            appendLine("Preparation steps: not generated yet.")
+        }
+    }.trimEnd()
+
+    companion object {
+        fun fromPlannedSlot(slot: MealPlanSlot, meal: PlannedMeal): ChefRecipeContext {
+            val isLeftover = slot.mode == MealSlotMode.LEFTOVER
+            val effectiveServings = if (isLeftover) 1.0 else slot.servings.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+            return ChefRecipeContext(
+                title = meal.title,
+                dateIso = slot.dateIso,
+                slotType = slot.slotType,
+                servings = effectiveServings,
+                prepTimeMinutes = meal.prepTimeMinutes,
+                summary = meal.summary,
+                caloriesPerServing = meal.calories,
+                proteinPerServing = meal.protein,
+                carbsPerServing = meal.carbs,
+                fatPerServing = meal.fat,
+                fiberPerServing = meal.fiber,
+                ingredients = meal.ingredients.map { it.formattedSummary(effectiveServings) },
+                instructions = meal.instructions,
+                isLeftover = isLeftover
+            )
+        }
+
+        fun fromSavedRecipe(recipe: SavedRecipe, servings: Double = recipe.servings): ChefRecipeContext {
+            val effectiveServings = servings.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+            return ChefRecipeContext(
+                title = recipe.title,
+                servings = effectiveServings,
+                prepTimeMinutes = recipe.prepTimeMinutes,
+                summary = recipe.summary,
+                caloriesPerServing = recipe.calories,
+                proteinPerServing = recipe.protein,
+                carbsPerServing = recipe.carbs,
+                fatPerServing = recipe.fat,
+                fiberPerServing = recipe.fiber,
+                ingredients = recipe.ingredients.map { it.formattedSummary(effectiveServings) },
+                instructions = recipe.instructions
+            )
+        }
+    }
+}
+
+@Serializable
 data class ChefMessage(
     @Serializable(with = UuidSerializer::class)
     val id: UUID = UUID.randomUUID(),
@@ -241,5 +340,6 @@ data class ChefMessage(
     val mealProposals: List<ChefMealProposal> = emptyList(),
     val pantryProposals: List<ChefPantryProposal> = emptyList(),
     val shoppingProposals: List<ChefShoppingProposal> = emptyList(),
-    val preferenceProposals: List<ChefPreferenceProposal> = emptyList()
+    val preferenceProposals: List<ChefPreferenceProposal> = emptyList(),
+    val attachedContext: ChefRecipeContext? = null
 )

@@ -385,7 +385,7 @@ fun MealDetailSheet(
     onRerollClick: () -> Unit,
     onCookAndSendToFudAi: (Boolean) -> Unit,
     onCopyRecipe: () -> Unit,
-    onAdjustInChef: () -> Unit,
+    onAskInChef: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val isLeftover = slot.mode == MealSlotMode.LEFTOVER
@@ -622,11 +622,11 @@ fun MealDetailSheet(
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.planner_reroll))
                     }
-                    OutlinedButton(onClick = onAdjustInChef) {
-                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.planner_adjust_in_chef))
-                    }
+                }
+                OutlinedButton(onClick = onAskInChef) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.planner_ask_in_chef))
                 }
             }
         }

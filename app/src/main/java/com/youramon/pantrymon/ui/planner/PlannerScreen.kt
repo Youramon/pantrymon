@@ -90,7 +90,8 @@ import kotlin.math.roundToInt
 fun PlannerScreen(
     container: AppContainer,
     onOpenRecipes: () -> Unit = {},
-    onAskChef: (String) -> Unit
+    onAskChef: (String) -> Unit,
+    onAskChefWithContext: (com.youramon.pantrymon.model.ChefRecipeContext) -> Unit = {}
 ) {
     val vm: PlannerViewModel = viewModel(factory = PlannerViewModel.Factory(container))
     val ui by vm.ui.collectAsState()
@@ -406,16 +407,6 @@ fun PlannerScreen(
             val isFav = ui.isFavorited(resolvedMeal)
             val loadingSteps = slot.id in ui.loadingInstructionSlotIds
             val rerolling = slot.id in ui.rerollingSlotIds
-            val slotLabel = stringResource(slot.slotType.labelRes)
-            val ingListText = resolvedMeal.ingredients.take(8).joinToString(", ") { it.name }
-            val adjustPrompt = stringResource(
-                R.string.planner_adjust_chef_prompt,
-                slotLabel,
-                slot.dateIso,
-                resolvedMeal.title,
-                resolvedMeal.calories,
-                ingListText
-            )
 
             MealDetailSheet(
                 slot = slot,
@@ -432,9 +423,11 @@ fun PlannerScreen(
                     detailSlotId = null
                 },
                 onCopyRecipe = { vm.copyRecipeText(context, slot) },
-                onAdjustInChef = {
+                onAskInChef = {
                     detailSlotId = null
-                    onAskChef(adjustPrompt)
+                    onAskChefWithContext(
+                        com.youramon.pantrymon.model.ChefRecipeContext.fromPlannedSlot(slot, resolvedMeal)
+                    )
                 },
                 onDismiss = { detailSlotId = null }
             )

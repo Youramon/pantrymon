@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -23,9 +24,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,6 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -59,16 +64,26 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.youramon.pantrymon.AppContainer
 import com.youramon.pantrymon.R
 import com.youramon.pantrymon.integration.rememberSpeechDictationLauncher
 import com.youramon.pantrymon.model.ChefMessage
+import com.youramon.pantrymon.model.ChefRecipeContext
+import com.youramon.pantrymon.model.SavedRecipe
 import com.youramon.pantrymon.ui.components.MarkdownText
+import com.youramon.pantrymon.ui.components.PantrymonBottomSheet
 import com.youramon.pantrymon.ui.components.activityLabel
+import com.youramon.pantrymon.ui.components.labelRes
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,6 +91,8 @@ fun ChefScreen(
     container: AppContainer,
     initialPrompt: String? = null,
     onConsumeInitialPrompt: () -> Unit = {},
+    initialContext: ChefRecipeContext? = null,
+    onConsumeInitialContext: () -> Unit = {},
     onOpenRecipes: () -> Unit = {},
     onOpenRecipe: (UUID) -> Unit = {}
 ) {
@@ -90,6 +107,8 @@ fun ChefScreen(
     val imeVisible = WindowInsets.ime.getBottom(density) > with(density) { 100.dp.roundToPx() }
 
     var input by remember { mutableStateOf("") }
+    var attachedContext by remember { mutableStateOf<ChefRecipeContext?>(null) }
+    var showContextPicker by remember { mutableStateOf(false) }
     var fullscreenMessageId by rememberSaveable { mutableStateOf<String?>(null) }
     var fullscreenProposalId by rememberSaveable { mutableStateOf<String?>(null) }
     val fullscreenTarget = remember(ui.messages, fullscreenMessageId, fullscreenProposalId) {
@@ -120,6 +139,13 @@ fun ChefScreen(
         if (!initialPrompt.isNullOrBlank()) {
             onConsumeInitialPrompt()
             vm.sendMessage(initialPrompt)
+        }
+    }
+
+    LaunchedEffect(initialContext) {
+        if (initialContext != null) {
+            attachedContext = initialContext
+            onConsumeInitialContext()
         }
     }
 
@@ -180,49 +206,149 @@ fun ChefScreen(
                     .fillMaxWidth()
                     .testTag("chefInputBar")
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    IconButton(onClick = { speechLauncher.launch() }, enabled = !ui.sending) {
-                        Icon(Icons.Filled.Mic, contentDescription = stringResource(R.string.pantry_action_voice))
-                    }
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        placeholder = { Text(stringResource(R.string.chef_input_placeholder)) },
-                        maxLines = 4,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                if (input.isNotBlank() && !ui.sending) {
-                                    val txt = input
-                                    input = ""
-                                    keyboard?.hide()
-                                    vm.sendMessage(txt)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    attachedContext?.let { ctx ->
+                        val subtitle = formatContextSubtitle(ctx)
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                                .testTag("chefAttachedContext")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Restaurant,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.chef_attached_context_title, ctx.title),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (subtitle.isNotEmpty()) {
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { attachedContext = null },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.chef_remove_context),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
-                        ),
+                        }
+
+                        if (input.isBlank() && !ui.sending) {
+                            val contextChips = listOf(
+                                stringResource(R.string.chef_context_chip_variation) to stringResource(R.string.chef_context_prompt_variation),
+                                stringResource(R.string.chef_context_chip_substitute) to stringResource(R.string.chef_context_prompt_substitute),
+                                stringResource(R.string.chef_context_chip_tips) to stringResource(R.string.chef_context_prompt_tips)
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(contextChips) { (label, prompt) ->
+                                    AssistChip(
+                                        onClick = {
+                                            val toSend = attachedContext
+                                            attachedContext = null
+                                            keyboard?.hide()
+                                            vm.sendMessage(prompt, toSend)
+                                        },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("chefInputField")
-                    )
-                    IconButton(
-                        onClick = {
-                            val txt = input
-                            input = ""
-                            keyboard?.hide()
-                            vm.sendMessage(txt)
-                        },
-                        enabled = input.isNotBlank() && !ui.sending
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        if (ui.sending) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.chef_send))
+                        IconButton(onClick = { speechLauncher.launch() }, enabled = !ui.sending) {
+                            Icon(Icons.Filled.Mic, contentDescription = stringResource(R.string.pantry_action_voice))
+                        }
+                        IconButton(onClick = { showContextPicker = true }, enabled = !ui.sending) {
+                            Icon(
+                                imageVector = Icons.Filled.RestaurantMenu,
+                                contentDescription = stringResource(R.string.chef_attach_recipe_context)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = { input = it },
+                            placeholder = {
+                                Text(
+                                    stringResource(
+                                        if (attachedContext != null) R.string.chef_input_placeholder_context
+                                        else R.string.chef_input_placeholder
+                                    )
+                                )
+                            },
+                            maxLines = 4,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (input.isNotBlank() && !ui.sending) {
+                                        val txt = input
+                                        val ctx = attachedContext
+                                        input = ""
+                                        attachedContext = null
+                                        keyboard?.hide()
+                                        vm.sendMessage(txt, ctx)
+                                    }
+                                }
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("chefInputField")
+                        )
+                        IconButton(
+                            onClick = {
+                                val txt = input
+                                val ctx = attachedContext
+                                input = ""
+                                attachedContext = null
+                                keyboard?.hide()
+                                vm.sendMessage(txt, ctx)
+                            },
+                            enabled = input.isNotBlank() && !ui.sending
+                        ) {
+                            if (ui.sending) {
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.chef_send))
+                            }
                         }
                     }
                 }
@@ -371,6 +497,163 @@ fun ChefScreen(
             onDismiss = { vm.dismissMealProposal(msgId, prop) }
         )
     }
+
+    if (showContextPicker) {
+        ChefContextPickerSheet(
+            plannedContexts = ui.plannedContexts,
+            savedRecipes = ui.savedRecipes,
+            onSelect = { ctx ->
+                attachedContext = ctx
+                showContextPicker = false
+            },
+            onDismiss = { showContextPicker = false }
+        )
+    }
+}
+
+@Composable
+private fun formatContextSubtitle(ctx: ChefRecipeContext): String {
+    val locale = Locale.getDefault()
+    val parts = buildList {
+        ctx.dateIso?.let { dateIso ->
+            val label = runCatching {
+                val date = LocalDate.parse(dateIso, DateTimeFormatter.ISO_LOCAL_DATE)
+                val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+                "$weekday ${date.format(DateTimeFormatter.ofPattern("dd.MM.", locale))}"
+            }.getOrDefault(dateIso)
+            add(label)
+        }
+        ctx.slotType?.let { add(stringResource(it.labelRes)) }
+        val servingsLabel = if (kotlin.math.abs(ctx.servings - ctx.servings.roundToInt()) < 0.01) {
+            ctx.servings.roundToInt().toString()
+        } else {
+            String.format(Locale.US, "%.1f", ctx.servings)
+        }
+        add("${servingsLabel}×")
+        if (ctx.caloriesPerServing > 0) add("${ctx.caloriesPerServing} kcal")
+    }
+    return parts.joinToString(" · ")
+}
+
+@Composable
+private fun ChefContextPickerSheet(
+    plannedContexts: List<ChefRecipeContext>,
+    savedRecipes: List<SavedRecipe>,
+    onSelect: (ChefRecipeContext) -> Unit,
+    onDismiss: () -> Unit
+) {
+    PantrymonBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.chef_context_picker_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+
+            if (plannedContexts.isEmpty() && savedRecipes.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.chef_context_picker_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 16.dp)
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                ) {
+                    if (plannedContexts.isNotEmpty()) {
+                        item(key = "header_planned") {
+                            Text(
+                                text = stringResource(R.string.chef_context_picker_planned),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                        items(plannedContexts, key = { "plan_${it.dateIso}_${it.slotType}_${it.title}" }) { ctx ->
+                            OutlinedCard(
+                                onClick = { onSelect(ctx) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = ctx.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val sub = formatContextSubtitle(ctx)
+                                    if (sub.isNotEmpty()) {
+                                        Text(
+                                            text = sub,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (savedRecipes.isNotEmpty()) {
+                        item(key = "header_saved") {
+                            Text(
+                                text = stringResource(R.string.chef_context_picker_saved),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                        }
+                        items(savedRecipes, key = { "saved_${it.id}" }) { recipe ->
+                            val ctx = remember(recipe) { ChefRecipeContext.fromSavedRecipe(recipe) }
+                            OutlinedCard(
+                                onClick = { onSelect(ctx) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = recipe.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val sub = formatContextSubtitle(ctx)
+                                    if (sub.isNotEmpty()) {
+                                        Text(
+                                            text = sub,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -414,11 +697,36 @@ private fun ChefMessageItem(
                     modifier = Modifier.widthIn(max = 320.dp)
                 ) {
                     if (message.isUser) {
-                        Text(
-                            text = message.content,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            message.attachedContext?.let { ctx ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Restaurant,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.chef_attached_context_title, ctx.title),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Text(
+                                text = message.content,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
                     } else {
                         MarkdownText(message.content, modifier = Modifier.padding(12.dp))
                     }

@@ -130,6 +130,20 @@
     <string name="chef_recipe_card_title">Rezeptvorschlag</string>
     <string name="chef_recipe_fullscreen_open">Im Vollbild öffnen</string>
     <string name="chef_steps_title">Zubereitung</string>
+    <string name="chef_attach_recipe_context">Gericht als Kontext wählen</string>
+    <string name="chef_attached_context_title">Kontext: %1$s</string>
+    <string name="chef_remove_context">Kontext entfernen</string>
+    <string name="chef_context_picker_title">Gericht als Chat-Kontext nutzen</string>
+    <string name="chef_context_picker_planned">Aus dem Wochenplaner</string>
+    <string name="chef_context_picker_saved">Meine Rezepte</string>
+    <string name="chef_context_picker_empty">Noch keine geplanten Gerichte oder gespeicherten Rezepte vorhanden.</string>
+    <string name="chef_context_chip_variation">Variante vorschlagen</string>
+    <string name="chef_context_prompt_variation">Schlag mir bitte eine Variante für dieses Gericht vor.</string>
+    <string name="chef_context_chip_substitute">Zutaten ersetzen</string>
+    <string name="chef_context_prompt_substitute">Welche Zutaten kann ich hier gut durch meinen Vorrat ersetzen?</string>
+    <string name="chef_context_chip_tips">Zubereitungstipps</string>
+    <string name="chef_context_prompt_tips">Gib mir praktische Tipps für die Zubereitung dieses Gerichts.</string>
+    <string name="chef_input_placeholder_context">Frage zu diesem Gericht stellen…</string>
     <string name="chef_meal_prep_minutes">%1$d Min</string>
     <string name="chef_meal_fiber">%1$dg Ballaststoffe</string>
     <string name="chef_meal_from_pantry">Aus deinem Vorrat:</string>
@@ -305,7 +319,7 @@
     <string name="planner_reroll_hint_placeholder">Optionaler Wunsch (z. B. \"vegetarisch\", \"mit Pasta\")</string>
     <string name="planner_favorite_add">In Meine Rezepte speichern</string>
     <string name="planner_favorite_saved">In Meine Rezepte gespeichert</string>
-    <string name="planner_adjust_in_chef">In Koch-KI anpassen</string>
+    <string name="planner_ask_in_chef">Im Chat fragen</string>
     <string name="planner_log_leftover_fudai">Reste in Fud AI loggen</string>
     <string name="planner_cooked_badge">Gekocht</string>
     <string name="planner_pick_favorite">Gespeichertes Rezept wählen:</string>
@@ -325,7 +339,6 @@
     <string name="planner_steps_loaded_snackbar">Anleitungen für %1$d Mahlzeiten geladen</string>
     <string name="planner_shopping_added_snackbar">%1$d Artikel zur Einkaufsliste hinzugefügt</string>
     <string name="planner_leftover_logged_snackbar">Reste-Portion an Fud AI übergeben</string>
-    <string name="planner_adjust_chef_prompt">Passe mein geplantes Gericht (%1$s, %2$s) an: \"%3$s\" (%4$d kcal, Zutaten: %5$s). Schlag mir bitte eine Variante vor.</string>
     <string name="planner_clear_week_confirm">Wirklich alle Slots dieser Woche entfernen?</string>
 
     <string name="error_unexpected">Da ist etwas Unerwartetes schiefgelaufen: %1$s</string>

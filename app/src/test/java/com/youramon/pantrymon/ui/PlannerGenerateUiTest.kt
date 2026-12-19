@@ -76,7 +76,7 @@ class PlannerGenerateUiTest {
 
     @Test fun tappingGenerateShowsMeals() {
         respond { plan(idsIn(it)) }
-        rule.setContent { PantrymonTheme { PlannerScreen(container) {} } }
+        rule.setContent { PantrymonTheme { PlannerScreen(container, onAskChef = {}) } }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Plan generieren (21)").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Plan generieren (21)").performClick()
         rule.waitUntil(20_000) { rule.onAllNodesWithText("Plan generieren (0)").fetchSemanticsNodes().isNotEmpty() }
@@ -86,7 +86,7 @@ class PlannerGenerateUiTest {
 
     @Test fun brokenRepliesShowAMessageAndKeepFinishedMeals() {
         respond { body -> if (requests == 1) plan(idsIn(body)) else "I cannot do that." }
-        rule.setContent { PantrymonTheme { PlannerScreen(container) {} } }
+        rule.setContent { PantrymonTheme { PlannerScreen(container, onAskChef = {}) } }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Plan generieren (21)").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Plan generieren (21)").performClick()
         rule.waitUntil(20_000) {
@@ -239,5 +239,55 @@ class PlannerGenerateUiTest {
         org.junit.Assert.assertTrue(availableInRepair.contains("Tofu (400 g)"))
         assertEquals("Lachs-Bowl", savedSat.meal?.title)
         assertEquals("Tofu-Curry", savedSun.meal?.title)
+    }
+
+    @Test fun chefServiceSendsAndPersistsAttachedRecipeContext() {
+        val today = java.time.LocalDate.now()
+        val slot = com.youramon.pantrymon.model.MealPlanSlot(
+            id = "${today}_dinner",
+            dateIso = today.toString(),
+            slotType = com.youramon.pantrymon.model.MealSlotType.DINNER,
+            servings = 2.0,
+            meal = com.youramon.pantrymon.model.PlannedMeal(
+                title = "Karotten-Curry",
+                summary = "Cremig.",
+                prepTimeMinutes = 25,
+                calories = 540,
+                protein = 30.0,
+                carbs = 58.0,
+                fat = 18.0,
+                ingredients = listOf(
+                    com.youramon.pantrymon.model.PlannedIngredient(
+                        name = "Karotten",
+                        amount = 100.0,
+                        unit = "g"
+                    )
+                ),
+                instructions = listOf("Karotten anbraten.", "Mit Curry köcheln.")
+            )
+        )
+        val ctx = com.youramon.pantrymon.model.ChefRecipeContext.fromPlannedSlot(slot, slot.meal!!)
+        val capturedBodies = mutableListOf<String>()
+        respond { rawBody ->
+            capturedBodies += rawBody
+            "Du kannst die Karotten gut durch Kürbis ersetzen."
+        }
+
+        val userMessages = runBlocking {
+            container.chefRepository.clearAll()
+            container.chefService.sendMessage("Kann ich Karotten ersetzen?", ctx)
+            container.chefRepository.snapshot().filter { it.isUser }
+        }
+
+        assertEquals(1, capturedBodies.size)
+        val body = capturedBodies.single()
+        org.junit.Assert.assertTrue(body.contains("Karotten-Curry"))
+        org.junit.Assert.assertTrue(body.contains("Karotten (200 g)"))
+        org.junit.Assert.assertTrue(body.contains("540 kcal"))
+        org.junit.Assert.assertTrue(body.contains("Karotten anbraten."))
+        org.junit.Assert.assertTrue(body.contains("Kann ich Karotten ersetzen?"))
+
+        assertEquals(1, userMessages.size)
+        assertEquals(ctx, userMessages.single().attachedContext)
     }
 }

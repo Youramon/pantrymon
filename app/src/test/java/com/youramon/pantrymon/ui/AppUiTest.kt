@@ -622,4 +622,60 @@ class AppUiTest {
             rule.onAllNodesWithTag("chefRecipeFullscreen").fetchSemanticsNodes().isEmpty()
         }
     }
+
+    @Test fun plannerMealCanBeAttachedAsContextInChefChat() {
+        val slotDate = com.youramon.pantrymon.ui.planner.PlannerUiState.defaultWeekMonday()
+        val slot = com.youramon.pantrymon.model.MealPlanSlot(
+            id = "${slotDate}_dinner",
+            dateIso = slotDate.toString(),
+            slotType = com.youramon.pantrymon.model.MealSlotType.DINNER,
+            servings = 2.0,
+            meal = com.youramon.pantrymon.model.PlannedMeal(
+                title = "Karotten-Linsen-Suppe",
+                summary = "Wärmend und proteinreich.",
+                calories = 520,
+                protein = 28.0,
+                carbs = 62.0,
+                fat = 14.0,
+                ingredients = listOf(
+                    com.youramon.pantrymon.model.PlannedIngredient(
+                        name = "Karotten",
+                        amount = 200.0,
+                        unit = "g"
+                    )
+                ),
+                instructions = listOf("Alles 20 Minuten köcheln lassen.")
+            )
+        )
+        runBlocking {
+            container.mealPlanRepository.upsertSlot(slot)
+        }
+
+        rule.onAllNodesWithText("Planer").onFirst().performClick()
+        waitForText("Karotten-Linsen-Suppe")
+        rule.onNodeWithText("Karotten-Linsen-Suppe").performScrollTo().performClick()
+        waitForText("Im Chat fragen")
+        rule.onNodeWithText("Im Chat fragen").performScrollTo().performClick()
+
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithTag("chefAttachedContext").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Kontext: Karotten-Linsen-Suppe").assertIsDisplayed()
+        assertTrue(runBlocking { container.chefRepository.snapshot().isEmpty() })
+
+        rule.onNodeWithContentDescription("Kontext entfernen").performClick()
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithTag("chefAttachedContext").fetchSemanticsNodes().isEmpty()
+        }
+
+        rule.onNodeWithContentDescription("Gericht als Kontext wählen").performClick()
+        waitForText("Aus dem Wochenplaner")
+        waitForText("Karotten-Linsen-Suppe")
+        rule.onNodeWithText("Karotten-Linsen-Suppe").performClick()
+
+        rule.waitUntil(10_000) {
+            rule.onAllNodesWithTag("chefAttachedContext").fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Kontext: Karotten-Linsen-Suppe").assertIsDisplayed()
+    }
 }

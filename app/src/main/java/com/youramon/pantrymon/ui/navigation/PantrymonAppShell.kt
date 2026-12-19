@@ -83,6 +83,7 @@ fun PantrymonAppShell(container: AppContainer) {
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     var pendingChefPrompt by remember { mutableStateOf<String?>(null) }
+    var pendingChefContext by remember { mutableStateOf<com.youramon.pantrymon.model.ChefRecipeContext?>(null) }
 
     val selectedTabRoute = when {
         currentRoute == null -> Routes.PANTRY
@@ -92,6 +93,17 @@ fun PantrymonAppShell(container: AppContainer) {
 
     val navigateToChefWithPrompt: (String) -> Unit = { prompt ->
         pendingChefPrompt = prompt
+        navController.navigate(Routes.CHEF) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val navigateToChefWithContext: (com.youramon.pantrymon.model.ChefRecipeContext) -> Unit = { ctx ->
+        pendingChefContext = ctx
         navController.navigate(Routes.CHEF) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -157,7 +169,8 @@ fun PantrymonAppShell(container: AppContainer) {
                     PlannerScreen(
                         container = container,
                         onOpenRecipes = { navController.navigate(Routes.RECIPES) },
-                        onAskChef = navigateToChefWithPrompt
+                        onAskChef = navigateToChefWithPrompt,
+                        onAskChefWithContext = navigateToChefWithContext
                     )
                 }
                 composable(Routes.CHEF) {
@@ -165,6 +178,8 @@ fun PantrymonAppShell(container: AppContainer) {
                         container = container,
                         initialPrompt = pendingChefPrompt,
                         onConsumeInitialPrompt = { pendingChefPrompt = null },
+                        initialContext = pendingChefContext,
+                        onConsumeInitialContext = { pendingChefContext = null },
                         onOpenRecipes = { navController.navigate(Routes.RECIPES) },
                         onOpenRecipe = { id -> navController.navigate(Routes.recipe(id)) }
                     )
@@ -191,6 +206,7 @@ fun PantrymonAppShell(container: AppContainer) {
                     RecipeDetailScreen(
                         container = container,
                         recipeId = entry.arguments?.getString(Routes.RECIPE_ID).orEmpty(),
+                        onAskChefWithContext = navigateToChefWithContext,
                         onBack = { navController.popBackStack() }
                     )
                 }
