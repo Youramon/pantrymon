@@ -24,6 +24,8 @@
     <string name="camera_open_error">Kamera konnte nicht geöffnet werden.</string>
     <string name="camera_capture_error">Foto konnte nicht aufgenommen werden.</string>
     <string name="barcode_scan_hint">Kamera auf den Lebensmittel-Barcode halten</string>
+    <string name="barcode_torch_on">Taschenlampe einschalten</string>
+    <string name="barcode_torch_off">Taschenlampe ausschalten</string>
     <string name="barcode_error_invalid">Ungültiger Barcode.</string>
     <string name="barcode_error_not_found">Produkt in OpenFoodFacts nicht gefunden.</string>
     <string name="barcode_error_rate_limited">Zu viele Anfragen an OpenFoodFacts. Bitte kurz warten.</string>

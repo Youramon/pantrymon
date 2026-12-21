@@ -26,8 +26,13 @@ The shopping list's manual "+" editor also supports adding many items at once (o
 
 The app is available in English and German (Settings → Language), with light/dark mode and a choice of color themes, a custom hue, or wallpaper colors (Settings → Appearance).
 
+## Open Source & F-Droid Readiness
+- **Barcode scanning:** Uses 100% open-source **ZXing** (Apache 2.0) + OpenFoodFacts lookup with zero Google Play Services / ML Kit dependencies.
+- **License:** [MIT](LICENSE)
+- **Fastlane metadata:** `fastlane/metadata/android/` (EN/DE) and recipe template in `docs/fdroid-metadata.yml`.
+
 ## Building
 
 ```bash
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 ```

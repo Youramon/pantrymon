@@ -1,9 +1,12 @@
 package com.youramon.pantrymon.ui.pantry
 
+import android.util.Size
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -19,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,7 +31,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,15 +48,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
 import com.youramon.pantrymon.R
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-@androidx.annotation.OptIn(markerClass = [ExperimentalGetImage::class])
 @Composable
 fun BarcodeScannerDialog(
     onBarcodeDetected: (String) -> Unit,
@@ -61,13 +64,9 @@ fun BarcodeScannerDialog(
     }
     val executor = remember { Executors.newSingleThreadExecutor() }
     val detectedFlag = remember { AtomicBoolean(false) }
-    val scanner = remember {
-        BarcodeScanning.getClient(
-            BarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
-                .build()
-        )
-    }
+    val decoder = remember { BarcodeFrameDecoder() }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var torchEnabled by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         var isDisposed = false
@@ -80,37 +79,36 @@ fun BarcodeScannerDialog(
             val preview = Preview.Builder().build().also {
                 it.surfaceProvider = previewView.surfaceProvider
             }
+            val resolutionSelector = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        Size(1280, 720),
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                    )
+                )
+                .build()
             val analyzer = ImageAnalysis.Builder()
+                .setResolutionSelector(resolutionSelector)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
                 .apply {
                     setAnalyzer(executor) { proxy ->
-                        if (detectedFlag.get()) {
-                            proxy.close()
-                            return@setAnalyzer
-                        }
-                        val mediaImg = proxy.image
-                        if (mediaImg == null) {
-                            proxy.close()
-                            return@setAnalyzer
-                        }
-                        val inputImg = InputImage.fromMediaImage(mediaImg, proxy.imageInfo.rotationDegrees)
-                        scanner.process(inputImg)
-                            .addOnSuccessListener { codes ->
-                                val raw = codes.firstNotNullOfOrNull { it.rawValue?.trim()?.takeIf(String::isNotEmpty) }
+                        try {
+                            if (!detectedFlag.get()) {
+                                val raw = decoder.decode(proxy)
                                 if (raw != null && detectedFlag.compareAndSet(false, true)) {
-                                    onBarcodeDetected(raw)
+                                    mainExec.execute { onBarcodeDetected(raw) }
                                 }
                             }
-                            .addOnCompleteListener {
-                                proxy.close()
-                            }
+                        } finally {
+                            proxy.close()
+                        }
                     }
                 }
 
             runCatching {
                 cameraProvider.unbindAll()
-                cameraProvider.bindToLifecycle(
+                camera = cameraProvider.bindToLifecycle(
                     lifecycleOwner,
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     preview,
@@ -121,8 +119,9 @@ fun BarcodeScannerDialog(
 
         onDispose {
             isDisposed = true
+            runCatching { camera?.cameraControl?.enableTorch(false) }
+            camera = null
             runCatching { providerFuture.get().unbindAll() }
-            runCatching { scanner.close() }
             executor.shutdown()
         }
     }
@@ -155,6 +154,30 @@ fun BarcodeScannerDialog(
                     .background(Color.Black.copy(alpha = 0.5f))
             ) {
                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close), tint = Color.White)
+            }
+
+            if (camera?.cameraInfo?.hasFlashUnit() == true) {
+                IconButton(
+                    onClick = {
+                        val next = !torchEnabled
+                        torchEnabled = next
+                        runCatching { camera?.cameraControl?.enableTorch(next) }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(20.dp)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.5f))
+                ) {
+                    Icon(
+                        imageVector = if (torchEnabled) Icons.Filled.FlashOff else Icons.Filled.FlashOn,
+                        contentDescription = stringResource(
+                            if (torchEnabled) R.string.barcode_torch_off else R.string.barcode_torch_on
+                        ),
+                        tint = Color.White
+                    )
+                }
             }
 
             Column(

@@ -1,0 +1,17 @@
+Pantrymon AI ist eine lokal gespeicherte Android-App zur Verwaltung von Vorrat, Einkaufsliste, Wochenplaner und eigenen Rezepten.
+
+Funktionen:
+- Vorratsverwaltung mit Ablaufdaten, Kategorien, Lagerorten und Sammel-Eingabe
+- Open-Source-Barcode-Scanner mit ZXing und OpenFoodFacts-Produktsuche (ohne Google Play Services oder ML Kit)
+- Einkaufsliste mit Sammel-Eingabe und direkter Übernahme in den Vorrat
+- Wochenplaner mit Vorrats-Projektion über geplante Mahlzeiten hinweg und zusammengefasster Einkaufslisten-Vorschau
+- Optionale Stückgewicht-Schätzung zwischen Stück und Gramm für häufige Zutaten sowie manueller Abzieh-Dialog nach dem Kochen
+- Persönlicher Koch-KI-Chat und Wochenplanung mit eigenem API-Key (BYOK: OpenAI-kompatible Endpunkte, Google Gemini, Anthropic Claude)
+- Küchenausstattung (Herdstufen, Plattengrößen, Backofen, Airfryer, Mikrowelle)
+- Optionaler lokaler Health-Connect-Abgleich für verbleibende Tagesziele (Makros & Mikros)
+- Rezept-Export als schema.org/Recipe JSON oder Übergabe an OpenCook
+- Lokaler Haushalts-Abgleich im WLAN (NSD) oder über einen eigenen Server
+- Deutsch und Englisch, Hell-/Dunkelmodus und anpassbare Farbthemes
+
+Datenschutz & Netzwerk:
+Alle Vorrats-, Rezept- und Planer-Daten bleiben lokal auf deinem Gerät. Produktabfragen kontaktieren OpenFoodFacts nur beim Scannen eines Barcodes. KI-Funktionen senden Anfragen ausschließlich an den von dir selbst konfigurierten Anbieter und API-Key.

@@ -1,0 +1,4 @@
+- Google ML Kit durch Open-Source-Barcode-Scanner ZXing (Apache 2.0) ersetzt (inkl. 90°-Drehung und Taschenlampe)
+- Proprietäre Play-Services-Abhängigkeiten entfernt und APK-Abhängigkeits-Metadaten für F-Droid deaktiviert
+- MIT-Lizenz, Fastlane-Metadaten (DE/EN) und R8-Release-Build in CI ergänzt
+- „Debug“ aus App-Namen und Versionsanzeige entfernt

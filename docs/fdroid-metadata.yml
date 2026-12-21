@@ -1,0 +1,31 @@
+Categories:
+  - Sports & Health
+  - Time
+License: MIT
+AuthorName: Youramon
+SourceCode: https://github.com/Youramon/pantrymon
+IssueTracker: https://github.com/Youramon/pantrymon/issues
+
+AntiFeatures:
+  NonFreeNet:
+    en-US: Uses OpenFoodFacts and optional user-configured external AI APIs (BYOK).
+    de-DE: Nutzt OpenFoodFacts und optional selbst konfigurierte externe KI-APIs (BYOK).
+
+AutoName: Pantrymon AI
+
+RepoType: git
+Repo: https://github.com/Youramon/pantrymon.git
+
+Builds:
+  - versionName: 0.3.2
+    versionCode: 12
+    commit: v0.3.2
+    subdir: app
+    gradle:
+      - yes
+    prebuild: rm -f app/debug.keystore
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.3.2
+CurrentVersionCode: 12

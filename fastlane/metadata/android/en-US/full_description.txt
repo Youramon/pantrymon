@@ -1,0 +1,17 @@
+Pantrymon AI is a local-first Android app for managing your pantry, shopping list, weekly meal plan, and saved recipes.
+
+Features:
+- Pantry inventory with expiration tracking, categories, locations, and batch entry
+- Open-source barcode scanning via ZXing with OpenFoodFacts product lookup (no Google Play Services or ML Kit)
+- Shopping list with batch add and direct pantry transfer
+- Weekly meal planner that tracks remaining pantry stock across planned meals and consolidates missing ingredients
+- Optional piece-weight estimation between pieces and grams for everyday ingredients, plus manual post-cook deduction
+- Personal AI Chef chat and meal planning using your own API key (BYOK: OpenAI-compatible endpoints, Google Gemini, Anthropic Claude)
+- Kitchen equipment profile (stove scale, burner sizes, oven, airfryer, microwave)
+- Optional local Health Connect sync for remaining daily macro and micronutrient targets
+- Recipe export as schema.org/Recipe JSON or OpenCook handoff
+- Local household sync over Wi-Fi (NSD) or an optional self-hosted server
+- English and German UI with light/dark mode and customizable color themes
+
+Privacy and network note:
+All pantry, recipe, and planner data stays locally on your device. Product lookups contact OpenFoodFacts only when you scan a barcode. AI features only send requests to the provider endpoint and API key you configure yourself.

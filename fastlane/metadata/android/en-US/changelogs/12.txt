@@ -1,0 +1,4 @@
+- Replaced Google ML Kit with open-source ZXing barcode scanning (Apache 2.0) with rotated barcode support and flashlight toggle
+- Removed proprietary Play Services dependencies and disabled APK dependency metadata blob for F-Droid readiness
+- Added MIT license, Fastlane metadata (EN/DE), and verified R8 release builds in CI
+- Removed "Debug" from the launcher app name and version string

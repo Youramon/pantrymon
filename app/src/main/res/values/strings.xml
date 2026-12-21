@@ -24,6 +24,8 @@
     <string name="camera_open_error">Could not open camera.</string>
     <string name="camera_capture_error">Failed to capture photo.</string>
     <string name="barcode_scan_hint">Point camera at a food barcode</string>
+    <string name="barcode_torch_on">Turn flashlight on</string>
+    <string name="barcode_torch_off">Turn flashlight off</string>
     <string name="barcode_error_invalid">Invalid barcode.</string>
     <string name="barcode_error_not_found">Product not found in OpenFoodFacts.</string>
     <string name="barcode_error_rate_limited">Rate limited by OpenFoodFacts. Please try again shortly.</string>
